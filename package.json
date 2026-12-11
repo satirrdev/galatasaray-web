@@ -7,7 +7,7 @@
   "scripts": {
     "scrape": "node scripts/scrape.mjs",
     "build": "eleventy",
-    "test": "node --test tests/",
+    "test": "node --test \"tests/**/*.test.mjs\"",
     "check:hotlinks": "node scripts/check-hotlinks.mjs"
   },
   "engines": {
