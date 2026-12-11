@@ -11,10 +11,16 @@ import {
   validateSnapshot,
   mergeSnapshot,
   scrapeWhitelist,
+  parseListing,
+  listingPageUrl,
+  discoverCatalog,
+  scrapeAll,
+  validateEntries,
 } from '../scripts/scrape.mjs';
 
 const detailHtml = fs.readFileSync(new URL('./fixtures/detail-7523.html', import.meta.url), 'utf8');
 const fileHtml = fs.readFileSync(new URL('./fixtures/filepage-7523.html', import.meta.url), 'utf8');
+const listingHtml = fs.readFileSync(new URL('./fixtures/listing-action.html', import.meta.url), 'utf8');
 const ENTRY = { id: 7523, slug: 'epic-plane-evolution-mod' };
 const DETAIL_URL = 'https://an1.com/7523-epic-plane-evolution-mod.html';
 const APK_URL = 'https://files.an1.net/epic-plane-evolution-mod_1.17.1-an1.com.apk';
@@ -279,4 +285,213 @@ test('scrapeWhitelist drops fresh entry with empty version and preserves previou
   const result = await scrapeWhitelist([ENTRY], { fetchImpl, sleepImpl: async () => {}, previousSnapshot: prev, now: NOW });
   assert.equal(result.failures.length, 1);
   assert.equal(result.snapshot.mods[0].title, 'Previous Epic');
+});
+
+test('parseListing extracts unique detail links and ignores category and news links', () => {
+  const entries = parseListing(listingHtml);
+  assert.deepEqual(entries, [
+    { id: 7523, slug: 'epic-plane-evolution-mod', detailUrl: 'https://an1.com/7523-epic-plane-evolution-mod.html' },
+    { id: 5614, slug: 'zombie-gunship-survival-mod', detailUrl: 'https://an1.com/5614-zombie-gunship-survival-mod.html' },
+  ]);
+});
+
+test('listingPageUrl uses live DLE pagination pattern', () => {
+  assert.equal(listingPageUrl('action', 1), 'https://an1.com/games/action/');
+  assert.equal(listingPageUrl('action', 2), 'https://an1.com/games/action/page/2/');
+  assert.equal(listingPageUrl('role-playing', 3), 'https://an1.com/games/role-playing/page/3/');
+});
+
+test('discoverCatalog follows pagination until empty page for all categories', async () => {
+  const CATS = ['action', 'cards', 'arcade', 'rpg', 'shooter', 'casual', 'strategy', 'sport', 'simulations', 'race', 'desktop', 'logical', 'quests', 'adventure', 'music', 'role-playing', 'puzzle'];
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const m = url.match(/\/games\/([a-z-]+)\/(?:page\/(\d+)\/)?$/);
+    const cat = m[1];
+    const page = m[2] ? Number(m[2]) : 1;
+    const idx = CATS.indexOf(cat);
+    const link = (id, slug) => `<a href="https://an1.com/${id}-${slug}.html">x</a>`;
+    if (page === 1) return response(200, `<html><body>${link(1000 + idx, `game-${cat}-one`)}</body></html>`);
+    if (page === 2) return response(200, `<html><body>${link(1000 + idx, `game-${cat}-one`)}${link(2000 + idx, `game-${cat}-two`)}</body></html>`);
+    return response(200, '<html><body>empty</body></html>');
+  };
+  const result = await discoverCatalog({ fetchImpl, sleepImpl: async () => {}, delayMs: 0 });
+  assert.equal(result.discovered.length, 34);
+  assert.deepEqual(result.failures, []);
+  assert.equal(Object.keys(result.byCategory).length, 17);
+  assert.equal(result.byCategory.action, 2);
+  assert.equal(result.byCategory.puzzle, 2);
+  assert.equal(calls.length, 51);
+  assert.equal(calls[0], 'https://an1.com/games/action/');
+  assert.ok(calls.includes('https://an1.com/games/action/page/2/'));
+  assert.ok(calls.includes('https://an1.com/games/puzzle/page/2/'));
+  assert.ok(!calls.some((u) => u.includes('/page/4/')));
+  assert.ok(result.discovered.some((e) => e.id === 1000 && e.slug === 'game-action-one'));
+  assert.ok(result.discovered.some((e) => e.id === 2016 && e.slug === 'game-puzzle-two'));
+});
+
+test('scrapeAll captures new, refreshes oldest, carries rest, drops undiscovered and records failures', async () => {
+  function toyPrev(id, slug, title, capturedAt) {
+    return finalEntry({
+      id,
+      slug,
+      title,
+      detailUrl: `https://an1.com/${id}-${slug}.html`,
+      filePageUrl: buildFilePageUrl(id),
+      apkUrl: `https://files.an1.net/${slug}_1.0-an1.com.apk`,
+      capturedAt,
+    });
+  }
+  const prevMods = [
+    toyPrev(201, 'old-refresh-mod', 'Oldest Title', '2026-01-01T00:00:00.000Z'),
+    toyPrev(202, 'old-carried-mod', 'Carried Title', '2026-06-01T00:00:00.000Z'),
+    toyPrev(299, 'gone-mod', 'Gone Title', '2026-02-01T00:00:00.000Z'),
+  ];
+  const prev = { generatedAt: NOW.toISOString(), source: 'https://an1.com', mods: prevMods };
+  const discovered = [
+    { id: 201, slug: 'old-refresh-mod', detailUrl: 'https://an1.com/201-old-refresh-mod.html' },
+    { id: 202, slug: 'old-carried-mod', detailUrl: 'https://an1.com/202-old-carried-mod.html' },
+    { id: 101, slug: 'new-ok-mod', detailUrl: 'https://an1.com/101-new-ok-mod.html' },
+    { id: 102, slug: 'new-bad-mod', detailUrl: 'https://an1.com/102-new-bad-mod.html' },
+  ];
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url === buildFilePageUrl(102)) {
+      return response(200, '<html><body><a id="pre_download" href="https://drive.google.com/uc?export=download&id=ABC123">Download</a></body></html>');
+    }
+    if (url.endsWith('.html') && !url.includes('file_')) return response(200, detailHtml);
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(404, 'not found');
+  };
+  const result = await scrapeAll({
+    discovered,
+    previousSnapshot: prev,
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 1,
+    concurrency: 1,
+    delayMs: 0,
+  });
+  const byId = new Map(result.snapshot.mods.map((m) => [m.id, m]));
+  assert.equal(byId.get(101).capturedAt, NOW.toISOString());
+  assert.equal(byId.has(102), false);
+  assert.equal(byId.get(201).capturedAt, NOW.toISOString());
+  assert.equal(byId.get(202).title, 'Carried Title');
+  assert.equal(byId.get(202).capturedAt, '2026-06-01T00:00:00.000Z');
+  assert.equal(byId.has(299), false);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].id, 102);
+  assert.deepEqual(result.stats, { discovered: 4, newCaptured: 1, refreshed: 1, carried: 1 });
+  assert.ok(!calls.includes(buildDetailUrl({ id: 202, slug: 'old-carried-mod' })));
+  assert.ok(!calls.some((u) => u.includes('299-')));
+});
+
+test('scrapeAll keeps first discovered id per slug', async () => {
+  const discovered = [
+    { id: 301, slug: 'dup-slug-mod', detailUrl: 'https://an1.com/301-dup-slug-mod.html' },
+    { id: 302, slug: 'dup-slug-mod', detailUrl: 'https://an1.com/302-dup-slug-mod.html' },
+  ];
+  const fetchImpl = async (url) => {
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(200, detailHtml);
+  };
+  const result = await scrapeAll({
+    discovered,
+    previousSnapshot: null,
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 0,
+    concurrency: 1,
+    delayMs: 0,
+  });
+  assert.equal(result.snapshot.mods.length, 1);
+  assert.equal(result.snapshot.mods[0].id, 301);
+  assert.equal(result.stats.discovered, 2);
+  assert.equal(result.stats.newCaptured, 1);
+  assert.equal(validateEntries(result.snapshot).ok, true);
+});
+
+test('scrapeAll prefers previous entry when discovered ids share a slug', async () => {
+  const prevEntry = finalEntry({
+    id: 302,
+    slug: 'dup-slug-mod',
+    title: 'Prev Dup Title',
+    detailUrl: 'https://an1.com/302-dup-slug-mod.html',
+    filePageUrl: buildFilePageUrl(302),
+    apkUrl: 'https://files.an1.net/dup-slug-mod_9.9-an1.com.apk',
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+  const discovered = [
+    { id: 301, slug: 'dup-slug-mod', detailUrl: 'https://an1.com/301-dup-slug-mod.html' },
+    { id: 302, slug: 'dup-slug-mod', detailUrl: 'https://an1.com/302-dup-slug-mod.html' },
+  ];
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(200, detailHtml);
+  };
+  const result = await scrapeAll({
+    discovered,
+    previousSnapshot: { generatedAt: NOW.toISOString(), source: 'https://an1.com', mods: [prevEntry] },
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 0,
+    concurrency: 1,
+    delayMs: 0,
+  });
+  assert.equal(result.snapshot.mods.length, 1);
+  assert.equal(result.snapshot.mods[0].id, 302);
+  assert.equal(result.snapshot.mods[0].title, 'Prev Dup Title');
+  assert.equal(result.stats.discovered, 2);
+  assert.equal(result.stats.newCaptured, 0);
+  assert.equal(result.stats.carried, 1);
+  assert.ok(!calls.includes(buildDetailUrl({ id: 301, slug: 'dup-slug-mod' })));
+});
+
+test('scrapeAll tries next id when first id per slug fails capture', async () => {
+  const discovered = [
+    { id: 401, slug: 'dup-next-mod', detailUrl: 'https://an1.com/401-dup-next-mod.html' },
+    { id: 402, slug: 'dup-next-mod', detailUrl: 'https://an1.com/402-dup-next-mod.html' },
+  ];
+  const fetchImpl = async (url) => {
+    if (url === buildFilePageUrl(401)) {
+      return response(200, '<html><body><a id="pre_download" href="https://drive.google.com/uc?export=download&id=ABC123">Download</a></body></html>');
+    }
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(200, detailHtml);
+  };
+  const result = await scrapeAll({
+    discovered,
+    previousSnapshot: null,
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 0,
+    concurrency: 1,
+    delayMs: 0,
+  });
+  assert.equal(result.snapshot.mods.length, 1);
+  assert.equal(result.snapshot.mods[0].id, 402);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].id, 401);
+  assert.equal(result.stats.discovered, 2);
+  assert.equal(result.stats.newCaptured, 1);
+});
+
+test('validateEntries accepts valid snapshot entries without whitelist', () => {
+  const r = validateEntries(validSnapshot());
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.errors, []);
+});
+
+test('validateEntries rejects drive.google.com apkUrl', () => {
+  const mods = [finalEntry({ apkUrl: 'https://drive.google.com/uc?export=download&id=ABC123' }), secondEntry()];
+  const r = validateEntries(validSnapshot(mods));
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => /apkUrl/.test(e) && /7523/.test(e)));
 });

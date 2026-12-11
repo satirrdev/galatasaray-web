@@ -324,6 +324,41 @@ export function parseFilePage(html) {
   throw new CaptureError('No allowlisted APK link found on file page');
 }
 
+export const GAME_CATEGORIES = [
+  'action', 'cards', 'arcade', 'rpg', 'shooter', 'casual', 'strategy', 'sport',
+  'simulations', 'race', 'desktop', 'logical', 'quests', 'adventure', 'music',
+  'role-playing', 'puzzle',
+];
+
+export function listingPageUrl(categorySlug, page) {
+  const n = Number(page);
+  if (!Number.isFinite(n) || n <= 1) return `https://an1.com/games/${categorySlug}/`;
+  return `https://an1.com/games/${categorySlug}/page/${n}/`;
+}
+
+export function parseListing(html) {
+  const root = parse(String(html ?? ''));
+  const byId = new Map();
+  for (const a of root.querySelectorAll('a')) {
+    const href = String(a.getAttribute?.('href') ?? '').trim();
+    if (!href) continue;
+    let u;
+    try {
+      u = new URL(href, `${SOURCE}/`);
+    } catch {
+      continue;
+    }
+    if (u.hostname.toLowerCase() !== 'an1.com') continue;
+    const m = u.pathname.match(/^\/(\d+)-([a-z0-9-]+)\.html$/i);
+    if (!m) continue;
+    const id = Number(m[1]);
+    if (!Number.isFinite(id) || byId.has(id)) continue;
+    const slug = m[2].toLowerCase();
+    byId.set(id, { id, slug, detailUrl: buildDetailUrl({ id, slug }) });
+  }
+  return [...byId.values()];
+}
+
 export function validateSnapshot(snapshot, whitelist) {
   const errors = [];
   if (!snapshot || typeof snapshot !== 'object') {
@@ -377,6 +412,51 @@ export function validateSnapshot(snapshot, whitelist) {
     }
   }
 
+  return { ok: errors.length === 0, errors };
+}
+
+const REQUIRED_ENTRY_FIELDS = [
+  'slug', 'title', 'developer', 'category', 'categorySlug', 'version', 'size',
+  'androidReq', 'updatedAt', 'installs', 'icon', 'description', 'detailUrl',
+  'filePageUrl', 'apkUrl', 'capturedAt',
+];
+
+function missingRequiredFields(mod) {
+  const missing = [];
+  if (!mod || mod.id === null || mod.id === undefined || !Number.isFinite(Number(mod.id))) {
+    missing.push('id');
+  }
+  for (const field of REQUIRED_ENTRY_FIELDS) {
+    if (!String(mod?.[field] ?? '').trim()) missing.push(field);
+  }
+  if (!Array.isArray(mod?.screenshots)) missing.push('screenshots');
+  return missing;
+}
+
+export function validateEntries(snapshot) {
+  const errors = [];
+  if (!snapshot || typeof snapshot !== 'object') {
+    return { ok: false, errors: ['snapshot missing'] };
+  }
+  const mods = snapshot.mods;
+  if (!Array.isArray(mods)) {
+    return { ok: false, errors: ['snapshot.mods must be an array'] };
+  }
+  const seenIds = new Map();
+  const seenSlugs = new Map();
+  mods.forEach((mod, index) => {
+    const label = `id ${mod?.id ?? '?'} slug ${mod?.slug ?? '?'}`;
+    if (seenIds.has(mod.id)) errors.push(`duplicate id ${mod.id} (${label})`);
+    else seenIds.set(mod.id, index);
+    if (seenSlugs.has(mod.slug)) errors.push(`duplicate slug ${mod.slug} (${label})`);
+    else seenSlugs.set(mod.slug, index);
+    for (const field of missingRequiredFields(mod)) {
+      errors.push(`${label}: ${field} empty`);
+    }
+    if (!isAllowlistedApkUrl(mod.apkUrl)) {
+      errors.push(`${label}: apkUrl not allowlisted: ${mod.apkUrl ?? ''}`);
+    }
+  });
   return { ok: errors.length === 0, errors };
 }
 
@@ -442,19 +522,10 @@ export function mergeSnapshot(previous, freshEntries, whitelist, now) {
   return { generatedAt, source: SOURCE, mods: sortMods(mods) };
 }
 
-export async function scrapeWhitelist(whitelist, options = {}) {
-  const fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
-  const sleepImpl = options.sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const previousSnapshot = options.previousSnapshot ?? null;
-  const nowISO = resolveNowISO(options.now);
-  const wl = Array.isArray(whitelist) ? whitelist : [];
-
-  const failures = [];
-  const fresh = [];
+function createFetchPage({ fetchImpl, sleepImpl, paceMs }) {
   let isFirstRequest = true;
-
-  async function fetchPage(url) {
-    if (!isFirstRequest) await sleepImpl(REQUEST_DELAY_MS);
+  return async function fetchPage(url) {
+    if (paceMs > 0 && !isFirstRequest) await sleepImpl(paceMs);
     isFirstRequest = false;
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -489,7 +560,19 @@ export async function scrapeWhitelist(whitelist, options = {}) {
       }
     }
     throw lastError ?? new CaptureError(`Request failed for ${url}`);
-  }
+  };
+}
+
+export async function scrapeWhitelist(whitelist, options = {}) {
+  const fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
+  const sleepImpl = options.sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const previousSnapshot = options.previousSnapshot ?? null;
+  const nowISO = resolveNowISO(options.now);
+  const wl = Array.isArray(whitelist) ? whitelist : [];
+
+  const failures = [];
+  const fresh = [];
+  const fetchPage = createFetchPage({ fetchImpl, sleepImpl, paceMs: REQUEST_DELAY_MS });
 
   for (const entry of wl) {
     try {
@@ -518,14 +601,314 @@ export async function scrapeWhitelist(whitelist, options = {}) {
   return { snapshot, failures };
 }
 
+export async function discoverCatalog({ fetchImpl, sleepImpl, delayMs = 500 } = {}) {
+  const doFetch = fetchImpl ?? ((...args) => fetch(...args));
+  const doSleep = sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const pace = Number.isFinite(Number(delayMs)) ? Number(delayMs) : 500;
+  const fetchPage = createFetchPage({ fetchImpl: doFetch, sleepImpl: doSleep, paceMs: pace });
+  const discoveredById = new Map();
+  const byCategory = {};
+  const failures = [];
+  for (const category of GAME_CATEGORIES) {
+    const seenInCategory = new Set();
+    let page = 1;
+    while (true) {
+      const url = listingPageUrl(category, page);
+      let html;
+      try {
+        html = await fetchPage(url);
+      } catch (err) {
+        const status = err?.status ?? null;
+        const message = err?.message ?? String(err);
+        if (status !== 404 || page === 1) {
+          failures.push({ category, page, url, error: message, message, status });
+        }
+        break;
+      }
+      const entries = parseListing(html);
+      const freshEntries = entries.filter((entry) => !seenInCategory.has(entry.id));
+      if (freshEntries.length === 0) break;
+      for (const entry of freshEntries) {
+        seenInCategory.add(entry.id);
+        if (!discoveredById.has(entry.id)) discoveredById.set(entry.id, entry);
+      }
+      page += 1;
+    }
+    byCategory[category] = seenInCategory.size;
+  }
+  return { discovered: [...discoveredById.values()], failures, byCategory };
+}
+
+export async function scrapeAll({
+  discovered,
+  previousSnapshot,
+  fetchImpl,
+  sleepImpl,
+  now,
+  refreshLimit = 200,
+  concurrency = 4,
+  delayMs = 150,
+  maxNew = Infinity,
+  onCheckpoint,
+} = {}) {
+  const doFetch = fetchImpl ?? ((...args) => fetch(...args));
+  const doSleep = sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const nowISO = resolveNowISO(now);
+  const limit = refreshLimit === Infinity ? Infinity : Math.max(0, Number(refreshLimit) || 0);
+  const maxNewLimit = maxNew === Infinity ? Infinity : Math.max(0, Number(maxNew) || 0);
+  const conc = Math.max(1, Math.floor(Number(concurrency)) || 1);
+  const delay = Math.max(0, Number(delayMs) || 0);
+
+  const prevMods = Array.isArray(previousSnapshot) ? previousSnapshot : Array.isArray(previousSnapshot?.mods) ? previousSnapshot.mods : [];
+  const prevById = new Map();
+  for (const mod of prevMods) {
+    if (mod && mod.id !== undefined && !prevById.has(mod.id)) prevById.set(mod.id, mod);
+  }
+
+  const discoveredAllById = new Map();
+  let discoveredCount = 0;
+  for (const entry of Array.isArray(discovered) ? discovered : []) {
+    const id = Number(entry?.id);
+    if (!Number.isFinite(id) || discoveredAllById.has(id)) continue;
+    discoveredCount += 1;
+    const slug = String(entry.slug ?? '');
+    discoveredAllById.set(id, {
+      id,
+      slug,
+      detailUrl: entry.detailUrl ?? buildDetailUrl({ id, slug }),
+    });
+  }
+  const groupsBySlug = new Map();
+  for (const entry of discoveredAllById.values()) {
+    const key = entry.slug ? `slug:${entry.slug}` : `id:${entry.id}`;
+    if (!groupsBySlug.has(key)) groupsBySlug.set(key, []);
+    groupsBySlug.get(key).push(entry);
+  }
+  const groups = [...groupsBySlug.values()];
+
+  const prevReps = [];
+  for (const group of groups) {
+    const rep = group.find((entry) => prevById.has(entry.id));
+    if (rep) prevReps.push(rep);
+  }
+  const existingSorted = prevReps.sort((a, b) => {
+    const aAt = String(prevById.get(a.id)?.capturedAt ?? '');
+    const bAt = String(prevById.get(b.id)?.capturedAt ?? '');
+    if (aAt < bAt) return -1;
+    if (aAt > bAt) return 1;
+    return a.id - b.id;
+  });
+
+  const queue = [];
+  let newBudget = maxNewLimit;
+  for (const group of groups) {
+    if (group.some((entry) => prevById.has(entry.id))) continue;
+    if (newBudget <= 0) break;
+    const members = group.slice(0, newBudget).map((entry) => ({ ...entry, isNew: true }));
+    newBudget -= members.length;
+    if (members.length > 0) queue.push({ members });
+  }
+  for (const rep of existingSorted.slice(0, limit)) {
+    queue.push({ members: [{ ...rep, isNew: false }] });
+  }
+
+  const fetchPage = createFetchPage({ fetchImpl: doFetch, sleepImpl: doSleep, paceMs: 0 });
+
+  async function captureOne(item) {
+    const detailUrl = item.detailUrl || buildDetailUrl(item);
+    const filePageUrl = buildFilePageUrl(item.id);
+    const detailHtml = await fetchPage(detailUrl);
+    const parsedEntry = parseDetail(detailHtml, { id: item.id, slug: item.slug, detailUrl });
+    const fileHtml = await fetchPage(filePageUrl);
+    let apkUrl;
+    try {
+      apkUrl = parseFilePage(fileHtml);
+    } catch (err) {
+      let host = '';
+      try {
+        const pre = parse(String(fileHtml ?? '')).querySelector('#pre_download');
+        const href = String(pre?.getAttribute?.('href') ?? '').trim();
+        if (href) host = new URL(href, `${SOURCE}/`).host;
+      } catch {
+        host = '';
+      }
+      if (host) throw new CaptureError(`${err.message} (pre_download host: ${host})`);
+      throw err;
+    }
+    const entry = { ...parsedEntry, filePageUrl, apkUrl, capturedAt: nowISO };
+    const missing = missingRequiredFields(entry);
+    if (missing.length > 0) {
+      throw new CaptureError(`missing required fields for id ${item.id}: ${missing.join(', ')}`);
+    }
+    if (!isAllowlistedApkUrl(apkUrl)) {
+      throw new CaptureError(`apkUrl not allowlisted for id ${item.id}: ${apkUrl}`);
+    }
+    return entry;
+  }
+
+  const successById = new Map();
+  const failures = [];
+  let newCaptured = 0;
+  let refreshed = 0;
+  let completed = 0;
+
+  function buildSnapshot() {
+    const modsById = new Map();
+    const slugsPresent = new Set();
+    for (const entry of discoveredAllById.values()) {
+      const prev = prevById.get(entry.id);
+      if (prev && !slugsPresent.has(prev.slug)) {
+        slugsPresent.add(prev.slug);
+        modsById.set(entry.id, prev);
+      }
+    }
+    for (const [id, entry] of successById) {
+      if (modsById.has(id)) {
+        modsById.set(id, entry);
+      } else if (!slugsPresent.has(entry.slug)) {
+        slugsPresent.add(entry.slug);
+        modsById.set(id, entry);
+      }
+    }
+    return { generatedAt: nowISO, source: SOURCE, mods: sortMods([...modsById.values()]) };
+  }
+
+  let nextIndex = 0;
+  async function worker() {
+    let firstCapture = true;
+    while (true) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= queue.length) break;
+      const group = queue[idx];
+      for (const item of group.members) {
+        if (!firstCapture && delay > 0) await doSleep(delay);
+        firstCapture = false;
+        let captured = false;
+        try {
+          const entry = await captureOne(item);
+          successById.set(item.id, entry);
+          if (item.isNew) newCaptured += 1;
+          else refreshed += 1;
+          captured = true;
+        } catch (err) {
+          const message = err?.message ?? String(err);
+          failures.push({ id: item.id, slug: item.slug, error: message, message });
+        }
+        completed += 1;
+        if (onCheckpoint && completed % 100 === 0) {
+          await onCheckpoint(buildSnapshot());
+        }
+        if (captured) break;
+      }
+    }
+  }
+
+  const workerCount = Math.min(conc, queue.length);
+  if (workerCount > 0) {
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  }
+
+  const snapshot = buildSnapshot();
+  failures.sort((a, b) => a.id - b.id);
+  const carried = snapshot.mods.length - newCaptured - refreshed;
+  return {
+    snapshot,
+    failures,
+    stats: { discovered: discoveredCount, newCaptured, refreshed, carried },
+  };
+}
+
 function readJsonFile(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function parseCliArgs(argv) {
+  const opts = { all: false, check: false, refreshLimit: 200, concurrency: 4, delayMs: null, maxNew: Infinity };
+  const numericKeys = {
+    '--refresh-limit': 'refreshLimit',
+    '--concurrency': 'concurrency',
+    '--delay-ms': 'delayMs',
+    '--max-new': 'maxNew',
+  };
+  for (const arg of argv) {
+    if (arg === '--all') {
+      opts.all = true;
+      continue;
+    }
+    if (arg === '--check') {
+      opts.check = true;
+      continue;
+    }
+    const eq = arg.indexOf('=');
+    if (eq > 0) {
+      const key = arg.slice(0, eq);
+      const field = numericKeys[key];
+      if (field) {
+        const num = Number(arg.slice(eq + 1));
+        if (!Number.isFinite(num) || num < 0) {
+          throw new CaptureError(`invalid value for ${key}: ${arg.slice(eq + 1)}`);
+        }
+        opts[field] = Math.floor(num);
+      }
+    }
+  }
+  return opts;
+}
+
+function readPreviousSnapshot(snapshotPath) {
+  let previousSnapshot = null;
+  const previousIds = new Set();
+  if (fs.existsSync(snapshotPath)) {
+    try {
+      previousSnapshot = readJsonFile(snapshotPath);
+      const prevMods = Array.isArray(previousSnapshot?.mods) ? previousSnapshot.mods : [];
+      for (const mod of prevMods) previousIds.add(mod.id);
+    } catch (err) {
+      console.error(`previous snapshot unreadable, ignoring: ${err?.message ?? String(err)}`);
+      previousSnapshot = null;
+    }
+  }
+  return { previousSnapshot, previousIds };
+}
+
+function writeSnapshotAtomic(snapshotPath, snapshot) {
+  fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
+  const tmpPath = `${snapshotPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, snapshotPath);
 }
 
 export async function main(argv = process.argv.slice(2)) {
   const rootDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const whitelistPath = path.join(rootDir, 'config', 'whitelist.json');
   const snapshotPath = path.join(rootDir, 'src', '_data', 'mods.json');
+
+  let opts;
+  try {
+    opts = parseCliArgs(argv);
+  } catch (err) {
+    console.error(err?.message ?? String(err));
+    process.exitCode = 1;
+    return;
+  }
+
+  if (opts.check && opts.all) {
+    try {
+      const snapshot = readJsonFile(snapshotPath);
+      const result = validateEntries(snapshot);
+      if (!result.ok) {
+        for (const error of result.errors) console.error(`INVALID ${error}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`OK ${snapshot.mods.length} entries`);
+    } catch (err) {
+      console.error(`check failed: ${err?.message ?? String(err)}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
 
   if (argv.includes('--check')) {
     try {
@@ -545,6 +928,47 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
+  if (opts.all) {
+    const { previousSnapshot } = readPreviousSnapshot(snapshotPath);
+    const discoveryDelayMs = opts.delayMs ?? 500;
+    const captureDelayMs = opts.delayMs ?? 150;
+    const discovery = await discoverCatalog({ delayMs: discoveryDelayMs });
+    for (const [category, count] of Object.entries(discovery.byCategory)) {
+      console.log(`discovery ${category}=${count}`);
+    }
+    for (const failure of discovery.failures) {
+      console.error(`DISCOVER FAIL ${failure.category} page ${failure.page}: ${failure.error}`);
+    }
+    const onCheckpoint = (partial) => {
+      writeSnapshotAtomic(snapshotPath, partial);
+      console.log(`checkpoint ${partial.mods.length} entries`);
+    };
+    const result = await scrapeAll({
+      discovered: discovery.discovered,
+      previousSnapshot,
+      now: new Date(),
+      refreshLimit: opts.refreshLimit,
+      concurrency: opts.concurrency,
+      delayMs: captureDelayMs,
+      maxNew: opts.maxNew,
+      onCheckpoint,
+    });
+    for (const failure of result.failures) {
+      console.error(`FAIL ${failure.id} ${failure.slug}: ${failure.error}`);
+    }
+    writeSnapshotAtomic(snapshotPath, result.snapshot);
+    const totalFailures = discovery.failures.length + result.failures.length;
+    const validation = validateEntries(result.snapshot);
+    if (!validation.ok) {
+      for (const error of validation.errors) console.error(`INVALID ${error}`);
+      process.exitCode = 1;
+    }
+    if (totalFailures > 0) process.exitCode = 1;
+    const s = result.stats;
+    console.log(`all: discovered=${s.discovered} new=${s.newCaptured} refreshed=${s.refreshed} carried=${s.carried} failures=${totalFailures}`);
+    return;
+  }
+
   let whitelist;
   try {
     whitelist = readJsonFile(whitelistPath);
@@ -554,28 +978,14 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  let previousSnapshot = null;
-  const previousIds = new Set();
-  if (fs.existsSync(snapshotPath)) {
-    try {
-      previousSnapshot = readJsonFile(snapshotPath);
-      const prevMods = Array.isArray(previousSnapshot?.mods) ? previousSnapshot.mods : [];
-      for (const mod of prevMods) previousIds.add(mod.id);
-    } catch (err) {
-      console.error(`previous snapshot unreadable, ignoring: ${err?.message ?? String(err)}`);
-      previousSnapshot = null;
-    }
-  }
+  const { previousSnapshot, previousIds } = readPreviousSnapshot(snapshotPath);
 
   const result = await scrapeWhitelist(whitelist, { previousSnapshot, now: new Date() });
   for (const failure of result.failures) {
     console.error(`FAIL ${failure.id} ${failure.slug}: ${failure.error}`);
   }
 
-  fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
-  const tmpPath = `${snapshotPath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpPath, `${JSON.stringify(result.snapshot, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmpPath, snapshotPath);
+  writeSnapshotAtomic(snapshotPath, result.snapshot);
 
   const validation = validateSnapshot(result.snapshot, whitelist);
   if (!validation.ok) {
