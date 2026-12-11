@@ -93,3 +93,12 @@ Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vis
 - R-27: beranda sekarang punya empty state "No games are present in the current snapshot yet." bila `latestMods` kosong dan "No categories are present in the current snapshot yet." bila `categoryList` kosong. Empty text katalog serta loading, no-results, dan error pada search yang sudah ada dipertahankan.
 - R-14: di seksi Latest beranda saja, kartu pertama lebih menonjol lewat kelas `latest-section` pada section di `src/index.webc` dan aturan CSS kartu pertama membesar dengan span dua kolom pada layar lebar. Katalog dan kategori tetap grid seragam agar alasan pemindaian katalog yang sudah tertulis di dokumen ini tetap berlaku.
 - Yang sudah lolos dipertahankan: rasio kontras tercatat di atas, `backdrop-filter` hanya header dan download-panel, glow hanya tombol unduh utama, `focus-visible` terlihat, `prefers-reduced-motion` mematikan animasi, target sentuh 44px, satu h1 per halaman, dan copy baru tanpa em dash dan tanpa buzzword atau CTA generik.
+
+## Lingkup katalog penuh dan publikasi tenang (2026-12-12)
+
+- Katalog memakai opsi ketat 1: hanya judul dengan APK https `.apk` di `files.an1.net`, `files.an1.co`, atau `file.an1.co`. Hasilnya 3.059 judul dari 3.955 id unik yang ditemukan. 892 judul dikeluarkan karena mirror di luar allowlist, 4 id duplikat slug tidak dihitung.
+- File APK tidak pernah direhost. Tombol unduh menunjuk langsung ke URL APK AN1 dengan `referrerpolicy="no-referrer"`. Ikon dan screenshot tetap hotlink.
+- Rotasi A: tiap run 6 jam me-refresh 1.000 judul dengan `capturedAt` paling tua. State karantina ada di `config/capture-state.json`: deterministik 30 hari, transien 3 percobaan lalu parkir 7 hari. Discovery fail-closed pada kegagalan listing atau penurunan lebih dari 2%.
+- Publikasi tenang dipasang di tiga lapis: robots `Disallow: /`, meta `noindex, nofollow` di setiap halaman, dan header `X-Robots-Tag`. Repo publik tidak ditautkan dari situs, dan slot `githubUrl` dihapus.
+- Deploy produksi memakai Vercel CLI dari GitHub Actions, bukan Git integration. Alur workflow: scrape, validasi, test, build, deploy, lalu commit snapshot dan state. Output CLI Vercel diredam agar URL deployment tidak muncul di log publik.
+- Kontak DMCA memakai slot `dmcaEmail`. Panel admin VPS dan upload APK direncanakan setelah Gate 0 wake, latency, dan Range terbukti.

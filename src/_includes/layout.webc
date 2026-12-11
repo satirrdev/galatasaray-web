@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
     <title @text="$data.mod ? ($data.mod.title + ' | GALATASA') : ($data.category ? ($data.category.category + ' games | GALATASA') : ($data.title ? ($data.title + ' | GALATASA') : 'GALATASA'))">GALATASA</title>
     <meta name="description" :content="$data.description || ($data.mod && $data.mod.description ? String($data.mod.description).slice(0, 160) : 'GALATASA catalog of Android MOD games. GALATASA does not host APK files. Downloads go to the file host.')">
     <link rel="canonical" webc:if="$data.site.siteUrl" :href="$data.site.siteUrl + $data.page.url">

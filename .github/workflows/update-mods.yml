@@ -42,10 +42,23 @@ jobs:
       - name: Build site
         run: npm run build
 
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/vercel.log"
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN" >"$log" 2>&1 || { tail -50 "$log"; exit 1; }
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN" >>"$log" 2>&1 || { tail -50 "$log"; exit 1; }
+          npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN" >>"$log" 2>&1 || { tail -50 "$log"; exit 1; }
+          echo "Vercel deployment finished; deployment URL suppressed."
+
       - name: Detect snapshot changes
         id: snapshot-diff
         run: |
-          if git diff --quiet -- src/_data/mods.json; then
+          if git diff --quiet -- src/_data/mods.json config/capture-state.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -56,6 +69,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/_data/mods.json
+          git add src/_data/mods.json config/capture-state.json
           git commit -m "Update mods snapshot"
           git push

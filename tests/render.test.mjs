@@ -89,6 +89,33 @@ test("published pages exist", () => {
   }
 });
 
+test("quiet publish: robots disallows crawlers and every page carries noindex", () => {
+  const robots = readSite("robots.txt");
+  assert.match(robots, /User-agent: \*/);
+  assert.match(robots, /Disallow: \//);
+  assert.equal(/Allow:/.test(robots), false, "robots.txt should not allow crawling");
+  const files = allHtmlFiles();
+  assert.ok(files.length > 0, "expected built html files");
+  for (const file of files) {
+    const html = readFileSync(file, "utf8");
+    assert.ok(
+      html.includes('<meta name="robots" content="noindex, nofollow">'),
+      `${relative(SITE, file)} should carry the noindex meta tag`,
+    );
+  }
+});
+
+test("DMCA contact uses the email slot and exposes no repository link", () => {
+  const site = JSON.parse(readFileSync(join(ROOT, "src/_data/site.json"), "utf8"));
+  assert.equal(typeof site.dmcaEmail, "string");
+  assert.equal("githubUrl" in site, false, "site.json should not carry a repository URL");
+  const template = readFileSync(join(ROOT, "src/dmca.webc"), "utf8");
+  assert.ok(template.includes("dmcaEmail"), "DMCA template should read the dmcaEmail slot");
+  assert.equal(/github/i.test(template), false, "DMCA template should not route takedowns through GitHub");
+  const html = readSite("dmca/index.html");
+  assert.equal(/github\.com/i.test(html), false, "DMCA page should not link a repository");
+});
+
 test("detail page for mod 7523 when present in snapshot", (t) => {
   const modsPath = join(ROOT, "src/_data/mods.json");
   if (!existsSync(modsPath)) {
@@ -251,6 +278,7 @@ test("vercel.json declares required security headers", () => {
     for (const h of block.headers || []) headers.set(h.key.toLowerCase(), h.value);
   }
   assert.equal(headers.get("referrer-policy"), "no-referrer");
+  assert.equal(headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
   assert.equal(headers.get("x-frame-options"), "DENY");
   assert.match(headers.get("permissions-policy") || "", /camera=\(\)/);

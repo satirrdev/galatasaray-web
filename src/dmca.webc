@@ -10,8 +10,8 @@ description: DMCA contact for GALATASA. GALATASA does not host APK files and doe
 </section>
 <section aria-labelledby="dmca-contact-heading">
   <h2 id="dmca-contact-heading">Contact for rights holders</h2>
-  <p webc:if="$data.site.githubUrl">Send a takedown request through GitHub Issues for this repository: <a :href="$data.site.githubUrl" target="_blank" rel="noopener" @text="$data.site.githubUrl"></a>. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
-  <p webc:if="!$data.site.githubUrl">Takedown requests are handled through GitHub Issues once the GALATASA repository URL is published in the site configuration. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
+  <p webc:if="$data.site.dmcaEmail">Send a takedown request by email to <a :href="'mailto:' + $data.site.dmcaEmail" @text="$data.site.dmcaEmail"></a>. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
+  <p webc:if="!$data.site.dmcaEmail">Takedown requests are handled by email. The contact address is not yet configured for this deployment. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
   <p>Because the files are hosted by AN1, a complete removal also requires a request to AN1 for the hosted file and listing.</p>
 </section>
 <section aria-labelledby="dmca-listing-heading">
