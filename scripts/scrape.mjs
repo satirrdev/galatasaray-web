@@ -1,0 +1,600 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from 'node-html-parser';
+
+export const USER_AGENT = 'GALATASA/1.0 (+https://an1.com)';
+const SOURCE = 'https://an1.com';
+const REQUEST_DELAY_MS = 500;
+const TIMEOUT_MS = 15000;
+const BACKOFF_MS = [1000, 2000];
+
+export class CaptureError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'CaptureError';
+  }
+}
+
+export function buildDetailUrl({ id, slug }) {
+  return `https://an1.com/${id}-${slug}.html`;
+}
+
+export function buildFilePageUrl(id) {
+  return `https://an1.com/file_${id}-dw.html`;
+}
+
+const ALLOWED_APK_HOSTS = new Set(['files.an1.net', 'files.an1.co', 'file.an1.co']);
+
+export function isAllowlistedApkUrl(url) {
+  try {
+    const u = url instanceof URL ? url : new URL(String(url));
+    return (
+      u.protocol === 'https:' &&
+      ALLOWED_APK_HOSTS.has(u.host.toLowerCase()) &&
+      u.pathname.toLowerCase().endsWith('.apk')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizeText(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function collectText(node, parts) {
+  if (!node) return;
+  if (node.nodeType === 3) {
+    parts.push(node.text ?? node.rawText ?? '');
+    return;
+  }
+  if (node.childNodes && node.childNodes.length > 0) {
+    for (const child of node.childNodes) collectText(child, parts);
+  }
+}
+
+function textOf(el) {
+  if (!el) return '';
+  const parts = [];
+  collectText(el, parts);
+  return normalizeText(parts.join(' '));
+}
+
+function attrOrText(el) {
+  if (!el) return '';
+  const tag = String(el.rawTagName ?? '').toLowerCase();
+  if (tag === 'meta') return normalizeText(el.getAttribute('content') ?? '');
+  return textOf(el);
+}
+
+function attrOf(el, name) {
+  if (!el) return '';
+  return normalizeText(el.getAttribute?.(name) ?? '');
+}
+
+function absoluteUrl(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return '';
+  try {
+    return new URL(value, `${SOURCE}/`).href;
+  } catch {
+    return value;
+  }
+}
+
+function slugify(value) {
+  return normalizeText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function cleanTitle(raw) {
+  let title = normalizeText(raw)
+    .replace(/^Download\s+/i, '')
+    .replace(/\s+free on android\.?$/i, '')
+    .replace(/\s+APK for android\.?$/i, '')
+    .replace(/\s+\d+\.\d+(?:\.\d+)*$/i, '')
+    .trim();
+  return title;
+}
+
+function parseDateText(raw) {
+  const text = normalizeText(raw);
+  const iso = text.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const months = {
+    january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
+    july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+    jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  };
+  const m = text.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m) {
+    const month = months[m[1].toLowerCase()];
+    if (month) {
+      return `${m[3]}-${String(month).padStart(2, '0')}-${String(Number(m[2])).padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+function labelValue(root, label) {
+  const labels = root.querySelectorAll('b');
+  for (const b of labels) {
+    if (normalizeText(textOf(b)).toLowerCase() === label) {
+      const li = typeof b.closest === 'function' ? b.closest('li') : null;
+      return li ?? b.parentNode ?? null;
+    }
+  }
+  return null;
+}
+
+function categoryFromHtml(html) {
+  const source = String(html ?? '');
+  const h1Match = source.match(/<h1[\s>]/i);
+  const fragment = h1Match ? source.slice(0, h1Match.index) : source;
+  let root;
+  try {
+    root = parse(fragment);
+  } catch {
+    return { category: '', categorySlug: '' };
+  }
+  const anchors = root.querySelectorAll('a');
+  let last = null;
+  let lastSlug = '';
+  for (const a of anchors) {
+    const href = a.getAttribute?.('href') ?? '';
+    const m = href.match(/\/games\/([a-z0-9-]+)\/?(?:$|[?#])/i);
+    if (m) {
+      last = a;
+      lastSlug = m[1].toLowerCase();
+    }
+  }
+  if (last) {
+    const category = normalizeText(textOf(last)).replace(/\s*\(\d[\d,]*\)\s*$/, '').trim();
+    return { category, categorySlug: lastSlug };
+  }
+  return { category: '', categorySlug: '' };
+}
+
+export function parseDetail(html, { id, slug, detailUrl } = {}) {
+  const root = parse(String(html ?? ''));
+  const resolvedDetailUrl = detailUrl ?? buildDetailUrl({ id, slug });
+
+  let title = cleanTitle(textOf(root.querySelector('h1')));
+  if (!title) {
+    const ogTitle = root.querySelector('meta[property="og:title"]');
+    title = cleanTitle(attrOf(ogTitle, 'content'));
+  }
+  if (!title) {
+    const nameMeta = root.querySelector('meta[itemprop="name"]');
+    title = cleanTitle(attrOf(nameMeta, 'content'));
+  }
+
+  let { category, categorySlug } = categoryFromHtml(html);
+  if (!categorySlug) {
+    const sub = attrOf(root.querySelector('meta[itemprop="applicationSubCategory"]'), 'content');
+    if (sub) {
+      category = sub;
+      categorySlug = slugify(sub);
+    }
+  }
+
+  const developerEl =
+    root.querySelector('.developer [itemprop="name"]') ??
+    root.querySelector('[itemprop="publisher"] [itemprop="name"]') ??
+    root.querySelector('.developer');
+  const developer = normalizeText(attrOrText(developerEl));
+
+  let version = normalizeText(attrOrText(root.querySelector('[itemprop="softwareVersion"]')));
+  if (!version) {
+    const li = labelValue(root, 'version:') ?? root.querySelectorAll('li').find((el) => /Version:/i.test(textOf(el)));
+    const m = textOf(li).match(/Version:\s*(\S+)/i);
+    if (m) version = m[1];
+  }
+
+  const size = normalizeText(attrOrText(root.querySelector('[itemprop="fileSize"]')));
+
+  let androidReq = '';
+  const osEl = root.querySelector('[itemprop="operatingSystem"]');
+  if (osEl) {
+    const li = typeof osEl.closest === 'function' ? osEl.closest('li') : null;
+    androidReq = normalizeText(textOf(li ?? osEl)) || normalizeText(attrOrText(osEl));
+  }
+  if (!androidReq) {
+    const m = String(html ?? '').match(/Android\s*[\d.]+(?:\s*\+)?/i);
+    if (m) androidReq = normalizeText(m[0]);
+  }
+
+  let rating = null;
+  const ratingRaw = attrOrText(root.querySelector('[itemprop="ratingValue"]'));
+  const ratingNum = Number.parseFloat(String(ratingRaw).replace(',', '.'));
+  if (Number.isFinite(ratingNum)) rating = ratingNum;
+
+  let votes = null;
+  const votesRaw = String(attrOrText(root.querySelector('[itemprop="ratingCount"]')) ?? '').replace(/[^\d]/g, '');
+  if (votesRaw) votes = Number.parseInt(votesRaw, 10);
+
+  if (rating === null || votes === null) {
+    const rateText = textOf(root.querySelector('.rate_num'));
+    const m = rateText.match(/([\d]+(?:[.,][\d]+)?)\s*\(([\d\s,]+)\)/);
+    if (m) {
+      if (rating === null) {
+        const n = Number.parseFloat(m[1].replace(',', '.'));
+        if (Number.isFinite(n)) rating = n;
+      }
+      if (votes === null) {
+        const digits = m[2].replace(/[^\d]/g, '');
+        if (digits) votes = Number.parseInt(digits, 10);
+      }
+    }
+  }
+
+  let updatedAt = '';
+  const updatedLi = labelValue(root, 'updated');
+  if (updatedLi) {
+    const timeEl = updatedLi.querySelector?.('time') ?? null;
+    updatedAt = parseDateText(attrOf(timeEl, 'datetime') || textOf(timeEl) || textOf(updatedLi));
+  }
+  if (!updatedAt) {
+    const timeEl = root.querySelector('time[itemprop="datePublished"]');
+    updatedAt = parseDateText(attrOf(timeEl, 'datetime') || textOf(timeEl));
+  }
+
+  let installs = '';
+  const installsLi = labelValue(root, 'installs');
+  if (installsLi) {
+    installs = normalizeText(textOf(installsLi)).replace(/^Installs\s*/i, '').trim();
+  }
+
+  let icon = '';
+  const iconImg = root.querySelector('img[itemprop="image"]');
+  if (iconImg) icon = absoluteUrl(iconImg.getAttribute?.('src') ?? '');
+  if (!icon) {
+    const ogImage = root.querySelector('meta[property="og:image"]');
+    icon = absoluteUrl(attrOf(ogImage, 'content'));
+  }
+
+  const screensContainer =
+    root.querySelector('.app_screens_list') ?? root.querySelector('.app_screens') ?? root;
+  const screenshots = [];
+  const seenFull = new Set();
+  for (const a of screensContainer.querySelectorAll('a')) {
+    const href = a.getAttribute?.('href') ?? '';
+    if (!href.includes('/uploads/screenshots/')) continue;
+    const full = absoluteUrl(href);
+    if (!full || seenFull.has(full)) continue;
+    seenFull.add(full);
+    const img = a.querySelector('img');
+    const thumb = img ? absoluteUrl(img.getAttribute?.('src') ?? '') : '';
+    screenshots.push({ thumb: thumb || full, full });
+  }
+
+  let description = '';
+  const descCandidates = root.querySelectorAll('[itemprop="description"]');
+  for (const candidate of descCandidates) {
+    const text = textOf(candidate);
+    if (text.length > description.length) description = text;
+  }
+  if (!description) description = textOf(root.querySelector('#spoiler'));
+  if (!description) description = textOf(root.querySelector('.description'));
+  description = description.slice(0, 20000);
+
+  return {
+    id: Number(id),
+    slug: String(slug ?? ''),
+    title,
+    developer,
+    category,
+    categorySlug,
+    version,
+    size,
+    androidReq,
+    updatedAt,
+    rating,
+    votes,
+    installs,
+    icon,
+    screenshots,
+    description,
+    detailUrl: resolvedDetailUrl,
+  };
+}
+
+export function parseFilePage(html) {
+  const root = parse(String(html ?? ''));
+  const pre = root.querySelector('#pre_download');
+  if (pre) {
+    const href = String(pre.getAttribute?.('href') ?? '').trim();
+    if (href && isAllowlistedApkUrl(href)) return href;
+  }
+  for (const a of root.querySelectorAll('a')) {
+    const href = String(a.getAttribute?.('href') ?? '').trim();
+    if (!href || !isAllowlistedApkUrl(href)) continue;
+    let pathname = '';
+    try {
+      pathname = new URL(href).pathname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (pathname.endsWith('/an1store.apk')) continue;
+    return href;
+  }
+  throw new CaptureError('No allowlisted APK link found on file page');
+}
+
+export function validateSnapshot(snapshot, whitelist) {
+  const errors = [];
+  if (!snapshot || typeof snapshot !== 'object') {
+    return { ok: false, errors: ['snapshot missing'] };
+  }
+  const mods = snapshot.mods;
+  if (!Array.isArray(mods)) {
+    return { ok: false, errors: ['snapshot.mods must be an array'] };
+  }
+  const wl = Array.isArray(whitelist) ? whitelist : [];
+  const wlById = new Map();
+  for (const entry of wl) wlById.set(entry.id, entry);
+
+  const seenIds = new Map();
+  const seenSlugs = new Map();
+  const categorySlugs = new Set();
+  for (const mod of mods) {
+    if (mod && mod.categorySlug) categorySlugs.add(String(mod.categorySlug));
+  }
+
+  mods.forEach((mod, index) => {
+    const label = `id ${mod?.id ?? '?'} slug ${mod?.slug ?? '?'}`;
+    if (seenIds.has(mod.id)) errors.push(`duplicate id ${mod.id} (${label})`);
+    else seenIds.set(mod.id, index);
+    if (seenSlugs.has(mod.slug)) errors.push(`duplicate slug ${mod.slug} (${label})`);
+    else seenSlugs.set(mod.slug, index);
+
+    const wlEntry = wlById.get(mod.id);
+    if (!wlEntry || wlEntry.slug !== mod.slug) {
+      errors.push(`entry not in whitelist: ${label}`);
+    }
+    if (!isAllowlistedApkUrl(mod.apkUrl)) {
+      errors.push(`${label}: apkUrl not allowlisted: ${mod.apkUrl ?? ''}`);
+    }
+    if (!String(mod.version ?? '').trim()) {
+      errors.push(`${label}: version empty`);
+    }
+    if (!String(mod.categorySlug ?? '').trim()) {
+      errors.push(`${label}: categorySlug empty`);
+    }
+  });
+
+  for (const entry of wl) {
+    const found = mods.some((mod) => mod.id === entry.id && mod.slug === entry.slug);
+    if (!found) errors.push(`missing whitelist entry: id ${entry.id} slug ${entry.slug}`);
+  }
+
+  for (const mod of mods) {
+    if (mod.slug && categorySlugs.has(String(mod.slug))) {
+      errors.push(`slug ${mod.slug} equals categorySlug ${mod.slug} (id ${mod.id})`);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+function resolveNowISO(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'function') return resolveNowISO(value());
+  if (value && typeof value === 'object' && 'now' in value) return resolveNowISO(value.now);
+  if (typeof value === 'string' && value.length > 0) return value;
+  return new Date().toISOString();
+}
+
+function sortMods(mods) {
+  return [...mods].sort((a, b) => {
+    const aDate = String(a.updatedAt ?? '');
+    const bDate = String(b.updatedAt ?? '');
+    if (aDate !== bDate) return bDate < aDate ? -1 : 1;
+    const aTitle = String(a.title ?? '');
+    const bTitle = String(b.title ?? '');
+    if (aTitle < bTitle) return -1;
+    if (aTitle > bTitle) return 1;
+    return 0;
+  });
+}
+
+export function mergeSnapshot(previous, freshEntries, whitelist, now) {
+  const generatedAt = resolveNowISO(now);
+  const wl = Array.isArray(whitelist) ? whitelist : [];
+  const restrict = wl.length > 0;
+  const wlById = new Map(wl.map((entry) => [entry.id, entry]));
+
+  const prevMods = Array.isArray(previous) ? previous : Array.isArray(previous?.mods) ? previous.mods : [];
+  const prevById = new Map();
+  for (const mod of prevMods) {
+    if (mod && mod.id !== undefined && !prevById.has(mod.id)) prevById.set(mod.id, mod);
+  }
+
+  const freshById = new Map();
+  for (const mod of Array.isArray(freshEntries) ? freshEntries : []) {
+    if (!mod || mod.id === undefined) continue;
+    if (restrict) {
+      const wlEntry = wlById.get(mod.id);
+      if (!wlEntry || wlEntry.slug !== mod.slug) continue;
+    }
+    if (!freshById.has(mod.id)) freshById.set(mod.id, mod);
+  }
+
+  const mods = [];
+  if (restrict) {
+    for (const entry of wl) {
+      if (freshById.has(entry.id)) {
+        mods.push(freshById.get(entry.id));
+      } else if (prevById.has(entry.id) && prevById.get(entry.id).slug === entry.slug) {
+        mods.push(prevById.get(entry.id));
+      }
+    }
+  } else {
+    for (const [id, mod] of freshById) mods.push(mod);
+    for (const [id, mod] of prevById) {
+      if (!freshById.has(id)) mods.push(mod);
+    }
+  }
+
+  return { generatedAt, source: SOURCE, mods: sortMods(mods) };
+}
+
+export async function scrapeWhitelist(whitelist, options = {}) {
+  const fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
+  const sleepImpl = options.sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const previousSnapshot = options.previousSnapshot ?? null;
+  const nowISO = resolveNowISO(options.now);
+  const wl = Array.isArray(whitelist) ? whitelist : [];
+
+  const failures = [];
+  const fresh = [];
+  let isFirstRequest = true;
+
+  async function fetchPage(url) {
+    if (!isFirstRequest) await sleepImpl(REQUEST_DELAY_MS);
+    isFirstRequest = false;
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt > 0) await sleepImpl(BACKOFF_MS[attempt - 1]);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      try {
+        const res = await fetchImpl(url, {
+          headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        const status = res?.status ?? (res?.ok ? 200 : 500);
+        if (status >= 200 && status < 300) {
+          if (typeof res.text === 'function') return String(await res.text());
+          return String(res.body ?? res.text ?? '');
+        }
+        const httpError = new CaptureError(`HTTP ${status} for ${url}`);
+        httpError.status = status;
+        if (status === 429 || (status >= 500 && status < 600)) {
+          lastError = httpError;
+          continue;
+        }
+        throw httpError;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err instanceof CaptureError && typeof err.status === 'number' && err.status !== 429 && !(err.status >= 500 && err.status < 600)) {
+          throw err;
+        }
+        lastError = err instanceof Error ? err : new Error(String(err));
+        continue;
+      }
+    }
+    throw lastError ?? new CaptureError(`Request failed for ${url}`);
+  }
+
+  for (const entry of wl) {
+    try {
+      const detailUrl = buildDetailUrl(entry);
+      const filePageUrl = buildFilePageUrl(entry.id);
+      const detailHtml = await fetchPage(detailUrl);
+      const parsedEntry = parseDetail(detailHtml, { id: entry.id, slug: entry.slug, detailUrl });
+      const entryErrors = [];
+      if (!String(parsedEntry.version ?? '').trim()) entryErrors.push(`version empty for id ${entry.id}`);
+      if (!String(parsedEntry.categorySlug ?? '').trim()) entryErrors.push(`categorySlug empty for id ${entry.id}`);
+      if (parsedEntry.categorySlug && parsedEntry.slug === parsedEntry.categorySlug) {
+        entryErrors.push(`slug equals categorySlug ${parsedEntry.slug} for id ${entry.id}`);
+      }
+      if (entryErrors.length > 0) throw new CaptureError(entryErrors.join('; '));
+      const fileHtml = await fetchPage(filePageUrl);
+      const apkUrl = parseFilePage(fileHtml);
+      if (!isAllowlistedApkUrl(apkUrl)) throw new CaptureError(`apkUrl not allowlisted for id ${entry.id}: ${apkUrl}`);
+      fresh.push({ ...parsedEntry, filePageUrl, apkUrl, capturedAt: nowISO });
+    } catch (err) {
+      const message = err?.message ?? String(err);
+      failures.push({ id: entry.id, slug: entry.slug, error: message, message });
+    }
+  }
+
+  const snapshot = mergeSnapshot(previousSnapshot, fresh, wl, nowISO);
+  return { snapshot, failures };
+}
+
+function readJsonFile(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const rootDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const whitelistPath = path.join(rootDir, 'config', 'whitelist.json');
+  const snapshotPath = path.join(rootDir, 'src', '_data', 'mods.json');
+
+  if (argv.includes('--check')) {
+    try {
+      const whitelist = readJsonFile(whitelistPath);
+      const snapshot = readJsonFile(snapshotPath);
+      const result = validateSnapshot(snapshot, whitelist);
+      if (!result.ok) {
+        for (const error of result.errors) console.error(`INVALID ${error}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`OK ${snapshot.mods.length} entries`);
+    } catch (err) {
+      console.error(`check failed: ${err?.message ?? String(err)}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  let whitelist;
+  try {
+    whitelist = readJsonFile(whitelistPath);
+  } catch (err) {
+    console.error(`whitelist unreadable: ${err?.message ?? String(err)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  let previousSnapshot = null;
+  const previousIds = new Set();
+  if (fs.existsSync(snapshotPath)) {
+    try {
+      previousSnapshot = readJsonFile(snapshotPath);
+      const prevMods = Array.isArray(previousSnapshot?.mods) ? previousSnapshot.mods : [];
+      for (const mod of prevMods) previousIds.add(mod.id);
+    } catch (err) {
+      console.error(`previous snapshot unreadable, ignoring: ${err?.message ?? String(err)}`);
+      previousSnapshot = null;
+    }
+  }
+
+  const result = await scrapeWhitelist(whitelist, { previousSnapshot, now: new Date() });
+  for (const failure of result.failures) {
+    console.error(`FAIL ${failure.id} ${failure.slug}: ${failure.error}`);
+  }
+
+  fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
+  const tmpPath = `${snapshotPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(result.snapshot, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, snapshotPath);
+
+  const validation = validateSnapshot(result.snapshot, whitelist);
+  if (!validation.ok) {
+    for (const error of validation.errors) console.error(`INVALID ${error}`);
+    process.exitCode = 1;
+  }
+  const failuresWithoutPrevious = result.failures.filter((failure) => !previousIds.has(failure.id));
+  if (failuresWithoutPrevious.length > 0) process.exitCode = 1;
+  console.log(`OK ${result.snapshot.mods.length}/${wlCount(whitelist)} entries, ${result.failures.length} failures`);
+}
+
+function wlCount(whitelist) {
+  return Array.isArray(whitelist) ? whitelist.length : 0;
+}
+
+const entryPoint = process.argv[1];
+if (entryPoint && import.meta.url === pathToFileURL(path.resolve(entryPoint)).href) {
+  main().catch((err) => {
+    console.error(err?.message ?? String(err));
+    process.exitCode = 1;
+  });
+}
