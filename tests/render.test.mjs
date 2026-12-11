@@ -75,9 +75,33 @@ test("detail page for mod 7523 when present in snapshot", (t) => {
   const apk = hrefs.find((h) => h.startsWith("https://files.an1.net/") && h.includes(".apk"));
   assert.ok(apk, "detail page should link an allowlisted APK on files.an1.net");
   assert.ok(apk.includes(mod.version), `apk href should contain version ${mod.version}`);
+  const apkAnchor = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).find((tag) => tag.includes(`href="${mod.apkUrl}"`));
+  assert.ok(apkAnchor, "primary APK anchor should use the snapshot apkUrl");
+  assert.ok(apkAnchor.includes('referrerpolicy="no-referrer"'), "primary APK anchor should carry referrerpolicy no-referrer");
+  assert.ok(apkAnchor.includes('rel="noopener noreferrer"'), "primary APK anchor should carry rel noopener noreferrer");
   const fallback = hrefs.find((h) => h.includes(`file_${mod.id}-dw.html`));
   assert.ok(fallback, "detail page should link the file page fallback");
   assert.ok(html.includes("AN1"), "detail page should attribute data to AN1");
+});
+
+test("every built detail page primary APK anchor carries referrerpolicy no-referrer", () => {
+  const modsPath = join(ROOT, "src/_data/mods.json");
+  const snapshot = JSON.parse(readFileSync(modsPath, "utf8"));
+  const list = Array.isArray(snapshot) ? snapshot : snapshot.mods;
+  const entries = (list || []).filter((m) => m.slug && m.apkUrl);
+  const detailFiles = entries
+    .map((m) => ({ mod: m, file: join(SITE, "games", m.slug, "index.html") }))
+    .filter((x) => existsSync(x.file));
+  assert.ok(detailFiles.length > 0, "expected at least one built detail page");
+  for (const { mod, file } of detailFiles) {
+    const html = readFileSync(file, "utf8");
+    const apkAnchor = [...html.matchAll(/<a\b[^>]*>/g)]
+      .map((m) => m[0])
+      .find((tag) => tag.includes("download-btn--primary") && tag.includes(`href="${mod.apkUrl}"`));
+    assert.ok(apkAnchor, `${file} should have a primary APK anchor with the snapshot apkUrl`);
+    assert.ok(apkAnchor.includes('referrerpolicy="no-referrer"'), `${file} primary APK anchor should carry referrerpolicy no-referrer`);
+    assert.ok(apkAnchor.includes('rel="noopener noreferrer"'), `${file} primary APK anchor should carry rel noopener noreferrer`);
+  }
 });
 
 test("every internal href points to a file built in _site", () => {

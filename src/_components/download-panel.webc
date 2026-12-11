@@ -2,7 +2,7 @@
   <h2 id="download-heading">Download links</h2>
   <p class="download-panel__note">Files are hosted by AN1.COM. GALATASA does not host APK files.</p>
   <div class="download-panel__actions">
-    <a class="download-btn download-btn--primary" webc:if="mod.apkUrl" :href="mod.apkUrl" target="_blank" rel="noopener" @text="'Download APK, version ' + mod.version + (mod.size ? ', ' + mod.size : '')"></a>
+    <a class="download-btn download-btn--primary" webc:if="mod.apkUrl" :href="mod.apkUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" @text="'Download APK, version ' + mod.version + (mod.size ? ', ' + mod.size : '')"></a>
     <a class="download-btn" webc:if="mod.filePageUrl" :href="mod.filePageUrl" target="_blank" rel="noopener">File page on AN1</a>
     <a class="download-btn" webc:if="mod.detailUrl" :href="mod.detailUrl" target="_blank" rel="noopener">Game page on AN1</a>
   </div>
