@@ -52,8 +52,31 @@ Semua teks wajib WCAG AA, target sentuh 44px, fokus terlihat, tanpa widget dekor
 - File APK lama dihapus AN1 saat versi baru terbit: fallback `file_{id}-dw.html`.
 - Hotlink gambar dibatasi AN1: gerbang Task 8; bila gagal, berhenti dan tanyakan, bukan diam-diam mengunduh.
 
+## Entry Point Terverifikasi dari Paket Terinstall (Task 1)
+
+- `@11ty/eleventy` 3.1.8, `@11ty/eleventy-plugin-webc` 0.11.2, `node-html-parser` 9.0.17 (dari `package.json` hasil install lokal).
+- `@frutiger.js/core` 1.14.1: `main` dan `style` menunjuk `./dist/styles.css`; exports menyediakan `./styles.css` ke file yang sama, `./reset`, `./tokens`, `./components`, `./utilities`, dan tema `./dist/themes/{aero,ocean,meadow,sunset,vista,windows7}.css`. Paket adalah CSS murni tanpa runtime JS. Integrasi di Eleventy dilakukan dengan passthrough-copy `dist/styles.css` (dan tema terpilih bila dipakai) ke output, lalu `<link>` dari layout; token tema terang bila ada ditimpa variabel gelap di `src/css/main.css`, bukan diasumsikan otomatis gelap.
+
 ## Keputusan Kecil Builder
 
 - Node 22 LTS dari mesin (v22.20.0).
 - Kontak DMCA lewat GitHub Issues URL repo setelah repo dibuat; tanpa email pribadi.
 - Domain kanonis dari deploy Vercel, dikonfigurasi di `src/_data/site.json`.
+
+## Kontras terhitung Task 4
+
+Palet terpilih di `src/css/main.css`: latar `#06110e`, permukaan `#0c1d17`, permukaan terangkat `#10261e`, teks utama `#ecf7f0`, teks meta `#a9cbb8`, aksen lime `#a3e635`, lime terang `#bff747`, teks di atas tombol lime `#06110e`. Rasio dihitung dari luminansi relatif WCAG (sRGB), target AA 4.5:1 untuk teks normal:
+
+- Teks bodi `#ecf7f0` di atas latar `#06110e`: 17.48:1.
+- Teks bodi `#ecf7f0` di atas permukaan `#0c1d17`: 15.89:1.
+- Teks bodi `#ecf7f0` di atas permukaan terangkat `#10261e`: 14.51:1.
+- Teks meta `#a9cbb8` di atas latar `#06110e`: 10.89:1.
+- Teks meta `#a9cbb8` di atas permukaan `#0c1d17`: 9.90:1.
+- Teks meta `#a9cbb8` di atas permukaan terangkat `#10261e`: 9.04:1.
+- Teks di atas tombol lime `#06110e` di atas `#a3e635`: 12.73:1.
+- Link lime terang `#bff747` di atas latar `#06110e`: 15.18:1.
+- Link lime terang `#bff747` di atas permukaan `#0c1d17`: 13.80:1.
+
+Semua pasangan utama di atas lulus AA untuk teks normal (4.5:1) dan teks besar (3:1).
+
+Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vista.css` disalin ke `vendor/frutiger-theme.css`). Token tema vista terang (latar `#f1f5f9`, teks `#0f172a`), jadi token gelap di atas ditimpa di `src/css/main.css`; vista dipilih karena wallpapernya paling gelap di antara tema yang diperiksa (gradien `#0f172a` ke cyan) dan paling dekat ke Dark Aero, dibanding windows7 (biru terang) dan aero (biru terang).

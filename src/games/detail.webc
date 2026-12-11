@@ -1,0 +1,47 @@
+---
+layout: layout.webc
+---
+<article>
+  <p><a :href="'/games/' + mod.categorySlug + '/'" @text="'More ' + mod.category + ' games'"></a></p>
+  <div class="detail-head">
+    <div class="detail-icon-wrap" webc:if="mod.icon">
+      <img class="detail-icon" :src="mod.icon" :alt="mod.title + ' icon'" width="96" height="96" onerror="this.hidden = true">
+    </div>
+    <div>
+      <h1 @text="mod.title"></h1>
+      <p class="meta">by <span @text="mod.developer"></span></p>
+    </div>
+  </div>
+
+  <section aria-labelledby="screenshots-heading" webc:if="mod.screenshots && mod.screenshots.length">
+    <h2 id="screenshots-heading">Screenshots</h2>
+    <div class="screenshot-grid">
+      <figure class="screenshot" webc:for="(shot, index) of mod.screenshots">
+        <img :src="shot.full" :alt="'Screenshot ' + (index + 1) + ' of ' + mod.title" loading="lazy" width="640" height="360" onerror="this.hidden = true">
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="facts-heading">
+    <h2 id="facts-heading">Game facts</h2>
+    <dl class="facts">
+      <div><dt>Version</dt><dd @text="mod.version"></dd></div>
+      <div><dt>Size</dt><dd @text="mod.size"></dd></div>
+      <div><dt>Android</dt><dd @text="mod.androidReq"></dd></div>
+      <div><dt>Updated</dt><dd @text="mod.updatedAt"></dd></div>
+      <div><dt>Installs</dt><dd @text="mod.installs"></dd></div>
+      <div><dt>Developer</dt><dd @text="mod.developer"></dd></div>
+      <div><dt>Category</dt><dd><a :href="'/games/' + mod.categorySlug + '/'" @text="mod.category"></a></dd></div>
+    </dl>
+    <p webc:if="mod.rating != null">Rating from AN1: <span @text="mod.rating"></span><span webc:if="mod.votes != null"> (<span @text="mod.votes"></span> votes on AN1)</span></p>
+  </section>
+
+  <section aria-labelledby="description-heading">
+    <h2 id="description-heading">Description</h2>
+    <p class="description" @text="mod.description"></p>
+  </section>
+
+  <download-panel :@mod="mod"></download-panel>
+
+  <p><a :href="'/games/' + mod.categorySlug + '/'" @text="'More ' + mod.category + ' games'"></a></p>
+</article>

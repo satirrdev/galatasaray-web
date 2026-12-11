@@ -1,0 +1,26 @@
+---
+layout: layout.webc
+title: Privacy
+description: "GALATASA privacy facts: no accounts, no tracking cookies, no third party analytics, images loaded from AN1, downloads hosted by AN1."
+---
+<h1>Privacy</h1>
+<section aria-labelledby="privacy-account-heading">
+  <h2 id="privacy-account-heading">Accounts and tracking</h2>
+  <p>GALATASA has no user accounts. The site sets no tracking cookies and loads no third party analytics scripts.</p>
+</section>
+<section aria-labelledby="privacy-images-heading">
+  <h2 id="privacy-images-heading">Images from AN1</h2>
+  <p>Game icons and screenshots load directly from AN1.COM servers. When your browser loads those images, AN1 can see your IP address and the image request details.</p>
+</section>
+<section aria-labelledby="privacy-downloads-heading">
+  <h2 id="privacy-downloads-heading">Downloads</h2>
+  <p>Download buttons link to files hosted on files.an1.net and to pages on an1.com. The transfer of a download happens between your browser and AN1.</p>
+</section>
+<section aria-labelledby="privacy-search-heading">
+  <h2 id="privacy-search-heading">Search queries</h2>
+  <p>Search runs in your browser over a static index embedded in the page. Your search query does not leave your browser as a request to GALATASA.</p>
+</section>
+<section aria-labelledby="privacy-claims-heading">
+  <h2 id="privacy-claims-heading">Limits of this statement</h2>
+  <p>GALATASA makes no claim of encryption for traffic between your browser and AN1 or files.an1.net. This page describes the GALATASA site only.</p>
+</section>

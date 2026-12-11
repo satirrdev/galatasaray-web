@@ -1,1 +1,30 @@
-<h1>GALATASA</h1>
+---
+layout: layout.webc
+title: Android MOD game catalog
+description: GALATASA catalog of Android MOD games with data and download links from AN1.COM. Browse the latest updated games and categories.
+---
+<section class="hero">
+  <div class="hero__orb" aria-hidden="true"></div>
+  <p class="hero__kicker">GALATASA</p>
+  <h1>Android MOD games, sourced from AN1.COM</h1>
+  <p class="hero__lead">Browse game listings captured from AN1.COM. Download buttons go to files hosted by AN1, and GALATASA does not host APK files.</p>
+  <div class="hero__actions">
+    <a class="btn btn--primary" href="/games/">Browse all games</a>
+    <a class="btn" href="/search/">Search games</a>
+  </div>
+</section>
+<section aria-labelledby="latest-heading">
+  <h2 id="latest-heading">Latest updated games</h2>
+  <div class="card-grid">
+    <game-card webc:for="mod of $data.latestMods" :@mod="mod"></game-card>
+  </div>
+</section>
+<section aria-labelledby="categories-heading">
+  <h2 id="categories-heading">Categories</h2>
+  <ul class="category-list">
+    <li webc:for="cat of $data.categoryList">
+      <a :href="'/games/' + cat.categorySlug + '/'" @text="cat.category"></a>
+      <span class="meta" @text="'(' + cat.count + (cat.count === 1 ? ' game' : ' games') + ', latest update ' + cat.latestUpdatedAt + ')'"></span>
+    </li>
+  </ul>
+</section>

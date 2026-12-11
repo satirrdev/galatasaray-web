@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title @text="$data.mod ? ($data.mod.title + ' | GALATASA') : ($data.category ? ($data.category.category + ' games | GALATASA') : ($data.title ? ($data.title + ' | GALATASA') : 'GALATASA'))">GALATASA</title>
+    <meta name="description" :content="$data.description || ($data.mod && $data.mod.description ? String($data.mod.description).slice(0, 160) : 'GALATASA catalog of Android MOD games. Game data and download links come from AN1.COM and files are hosted by AN1.')">
+    <link rel="canonical" webc:if="$data.site.siteUrl" :href="$data.site.siteUrl + $data.page.url">
+    <link rel="stylesheet" href="/vendor/frutiger.css" webc:keep>
+    <link rel="stylesheet" href="/vendor/frutiger-theme.css" webc:keep>
+    <link rel="stylesheet" href="/css/main.css" webc:keep>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="brand" href="/" aria-label="GALATASA home">GALATASA</a>
+        <nav aria-label="Primary">
+          <ul class="nav-list">
+            <li><a href="/">Home</a></li>
+            <li><a href="/games/">Games</a></li>
+            <li><a href="/search/">Search</a></li>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href="/dmca/">DMCA</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="container">
+      <template @raw="content" webc:nokeep></template>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>Game data and download links are sourced from <a href="https://an1.com" target="_blank" rel="noopener">AN1.COM</a>. GALATASA does not host APK files.</p>
+        <p class="site-footer__meta">Images load directly from AN1. Downloads go to files hosted by AN1.</p>
+      </div>
+    </footer>
+  </body>
+</html>

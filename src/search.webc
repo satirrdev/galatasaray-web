@@ -1,0 +1,19 @@
+---
+layout: layout.webc
+title: Search games
+description: Search the GALATASA catalog by title, developer, category, or version. Search runs in your browser.
+---
+<h1>Search games</h1>
+<p class="lead">Search by title, developer, category, or version. The query stays in your browser.</p>
+<form id="search-form" role="search">
+  <label class="search-label" for="search-input">Title, developer, category, or version</label>
+  <div class="search-row">
+    <input id="search-input" name="q" type="search" autocomplete="off" placeholder="e.g. sonic">
+    <button type="submit" class="btn btn--primary">Search</button>
+  </div>
+</form>
+<p id="search-status" role="status" aria-live="polite">Loading game index...</p>
+<ul id="search-results" class="search-results"></ul>
+<script type="application/json" id="galatasa-search-index" webc:keep @raw="toJson($data.searchIndex)"></script>
+<script src="/js/search-logic.js" webc:keep></script>
+<script src="/js/search.js" webc:keep></script>

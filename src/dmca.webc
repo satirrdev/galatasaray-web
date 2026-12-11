@@ -1,0 +1,24 @@
+---
+layout: layout.webc
+title: DMCA and contact
+description: DMCA contact for GALATASA. GALATASA does not host APK files and does not host game files. Data and download links come from AN1.COM.
+---
+<h1>DMCA and contact</h1>
+<section aria-labelledby="dmca-hosting-heading">
+  <h2 id="dmca-hosting-heading">What GALATASA hosts</h2>
+  <p>GALATASA does not host APK files. Game data, images, and download links come from AN1.COM, and files are served from files.an1.net by AN1.</p>
+</section>
+<section aria-labelledby="dmca-contact-heading">
+  <h2 id="dmca-contact-heading">Contact for rights holders</h2>
+  <p webc:if="$data.site.githubUrl">Send a takedown request through GitHub Issues for this repository: <a :href="$data.site.githubUrl" target="_blank" rel="noopener" @text="$data.site.githubUrl"></a>. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
+  <p webc:if="!$data.site.githubUrl">Takedown requests are handled through GitHub Issues once the GALATASA repository URL is published in the site configuration. Include the GALATASA page URL, the AN1 listing URL, and proof of your rights.</p>
+  <p>Because the files are hosted by AN1, a complete removal also requires a request to AN1 for the hosted file and listing.</p>
+</section>
+<section aria-labelledby="dmca-listing-heading">
+  <h2 id="dmca-listing-heading">What to include in a request</h2>
+  <ul>
+    <li>The GALATASA page URL for the listing.</li>
+    <li>The AN1 listing URL shown on that page.</li>
+    <li>The work you claim is infringed and proof of your rights to act for it.</li>
+  </ul>
+</section>

@@ -1,0 +1,9 @@
+---
+layout: layout.webc
+title: Page not found
+description: This GALATASA page does not exist.
+permalink: "/404.html"
+---
+<h1>Page not found</h1>
+<p>The page you requested is not part of the GALATASA catalog.</p>
+<p><a href="/">Go to the GALATASA home page</a> or <a href="/games/">browse all games</a>.</p>
