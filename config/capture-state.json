@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11T22:34:57.783Z",
+  "discovery": {
+    "count": 3955,
+    "byCategory": {
+      "action": 785,
+      "cards": 35,
+      "arcade": 521,
+      "rpg": 5,
+      "shooter": 7,
+      "casual": 301,
+      "strategy": 291,
+      "sport": 204,
+      "simulations": 521,
+      "race": 335,
+      "desktop": 32,
+      "logical": 149,
+      "quests": 8,
+      "adventure": 290,
+      "music": 31,
+      "role-playing": 271,
+      "puzzle": 169
+    },
+    "capturedAt": "2026-12-11T22:34:57.783Z"
+  },
+  "failures": {
+    "2287": {
+      "slug": "zombie-assault-sniper-mod",
+      "kind": "deterministic",
+      "attempts": 1,
+      "firstFailedAt": "2026-12-11T22:34:57.783Z",
+      "lastFailedAt": "2026-12-11T22:34:57.783Z",
+      "quarantinedUntil": "2027-01-10T22:34:57.783Z",
+      "error": "No allowlisted APK link found on file page (pre_download host: files1.play-fun-games.com)"
+    },
+    "6639": {
+      "slug": "grand-theft-auto-san-andreas-action-mod-free-8",
+      "kind": "deterministic",
+      "attempts": 1,
+      "firstFailedAt": "2026-12-11T22:34:57.783Z",
+      "lastFailedAt": "2026-12-11T22:34:57.783Z",
+      "quarantinedUntil": "2027-01-10T22:34:57.783Z",
+      "error": "No allowlisted APK link found on file page (pre_download host: files1.play-fun-games.com)"
+    },
+    "7218": {
+      "slug": "max-paynes-mobile-mods-apk-free-6",
+      "kind": "deterministic",
+      "attempts": 1,
+      "firstFailedAt": "2026-12-11T22:34:57.783Z",
+      "lastFailedAt": "2026-12-11T22:34:57.783Z",
+      "quarantinedUntil": "2027-01-10T22:34:57.783Z",
+      "error": "No allowlisted APK link found on file page (pre_download host: files1.play-fun-games.com)"
+    }
+  }
+}

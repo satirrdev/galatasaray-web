@@ -383,7 +383,8 @@ test('scrapeAll captures new, refreshes oldest, carries rest, drops undiscovered
   assert.equal(byId.has(299), false);
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0].id, 102);
-  assert.deepEqual(result.stats, { discovered: 4, newCaptured: 1, refreshed: 1, carried: 1 });
+  assert.equal(result.failures[0].kind, 'deterministic');
+  assert.deepEqual(result.stats, { discovered: 4, newCaptured: 1, refreshed: 1, carried: 1, attempted: 3 });
   assert.ok(!calls.includes(buildDetailUrl({ id: 202, slug: 'old-carried-mod' })));
   assert.ok(!calls.some((u) => u.includes('299-')));
 });
@@ -481,6 +482,116 @@ test('scrapeAll tries next id when first id per slug fails capture', async () =>
   assert.equal(result.failures[0].id, 401);
   assert.equal(result.stats.discovered, 2);
   assert.equal(result.stats.newCaptured, 1);
+});
+
+test('scrapeAll skips entries under active quarantine and refreshes the next oldest', async () => {
+  const quarantined = finalEntry({
+    id: 601,
+    slug: 'quarantined-mod',
+    title: 'Quarantined Title',
+    detailUrl: 'https://an1.com/601-quarantined-mod.html',
+    filePageUrl: buildFilePageUrl(601),
+    apkUrl: 'https://files.an1.net/quarantined-mod_1.0-an1.com.apk',
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+  const next = finalEntry({
+    id: 602,
+    slug: 'next-mod',
+    title: 'Next Title',
+    detailUrl: 'https://an1.com/602-next-mod.html',
+    filePageUrl: buildFilePageUrl(602),
+    apkUrl: 'https://files.an1.net/next-mod_1.0-an1.com.apk',
+    capturedAt: '2026-02-01T00:00:00.000Z',
+  });
+  const captureState = {
+    version: 1,
+    updatedAt: NOW.toISOString(),
+    discovery: null,
+    failures: {
+      601: {
+        slug: 'quarantined-mod',
+        kind: 'deterministic',
+        attempts: 1,
+        firstFailedAt: '2026-12-01T00:00:00.000Z',
+        lastFailedAt: '2026-12-01T00:00:00.000Z',
+        quarantinedUntil: '2027-01-10T00:00:00.000Z',
+        error: 'apkUrl not allowlisted',
+      },
+    },
+  };
+  const discovered = [601, 602].map((id) => ({
+    id,
+    slug: id === 601 ? 'quarantined-mod' : 'next-mod',
+    detailUrl: `https://an1.com/${id}-${id === 601 ? 'quarantined-mod' : 'next-mod'}.html`,
+  }));
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(200, detailHtml);
+  };
+  const result = await scrapeAll({
+    discovered,
+    previousSnapshot: { generatedAt: NOW.toISOString(), source: 'https://an1.com', mods: [quarantined, next] },
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 1,
+    concurrency: 1,
+    delayMs: 0,
+    captureState,
+  });
+  const byId = new Map(result.snapshot.mods.map((m) => [m.id, m]));
+  assert.equal(result.stats.refreshed, 1);
+  assert.equal(byId.get(602).capturedAt, NOW.toISOString());
+  assert.equal(byId.get(601).capturedAt, '2026-01-01T00:00:00.000Z');
+  assert.ok(!calls.some((u) => u.includes('601-')));
+  assert.equal(result.capturedIds.includes(601), false);
+  assert.equal(result.capturedIds.includes(602), true);
+});
+
+test('scrapeAll refreshes an entry once its quarantine window has passed', async () => {
+  const stale = finalEntry({
+    id: 701,
+    slug: 'stale-mod',
+    detailUrl: 'https://an1.com/701-stale-mod.html',
+    filePageUrl: buildFilePageUrl(701),
+    apkUrl: 'https://files.an1.net/stale-mod_1.0-an1.com.apk',
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+  const captureState = {
+    version: 1,
+    updatedAt: NOW.toISOString(),
+    discovery: null,
+    failures: {
+      701: {
+        slug: 'stale-mod',
+        kind: 'deterministic',
+        attempts: 1,
+        firstFailedAt: '2026-11-01T00:00:00.000Z',
+        lastFailedAt: '2026-11-01T00:00:00.000Z',
+        quarantinedUntil: '2026-12-01T00:00:00.000Z',
+        error: 'apkUrl not allowlisted',
+      },
+    },
+  };
+  const fetchImpl = async (url) => {
+    if (url.includes('file_')) return response(200, fileHtml);
+    return response(200, detailHtml);
+  };
+  const result = await scrapeAll({
+    discovered: [{ id: 701, slug: 'stale-mod', detailUrl: 'https://an1.com/701-stale-mod.html' }],
+    previousSnapshot: { generatedAt: NOW.toISOString(), source: 'https://an1.com', mods: [stale] },
+    fetchImpl,
+    sleepImpl: async () => {},
+    now: NOW,
+    refreshLimit: 1,
+    concurrency: 1,
+    delayMs: 0,
+    captureState,
+  });
+  assert.equal(result.stats.refreshed, 1);
+  assert.equal(result.snapshot.mods[0].capturedAt, NOW.toISOString());
 });
 
 test('validateEntries accepts valid snapshot entries without whitelist', () => {

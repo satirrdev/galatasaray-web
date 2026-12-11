@@ -2,6 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'node-html-parser';
+import {
+  assessDiscovery,
+  assessSystemicFailure,
+  classifyFailure,
+  isQuarantined,
+  readCaptureState,
+  recordCaptureOutcome,
+  writeCaptureStateAtomic,
+} from './capture-state.mjs';
 
 export const USER_AGENT = 'GALATASA/1.0 (+https://an1.com)';
 const SOURCE = 'https://an1.com';
@@ -645,11 +654,12 @@ export async function scrapeAll({
   fetchImpl,
   sleepImpl,
   now,
-  refreshLimit = 200,
+  refreshLimit = 1000,
   concurrency = 4,
   delayMs = 150,
   maxNew = Infinity,
   onCheckpoint,
+  captureState = null,
 } = {}) {
   const doFetch = fetchImpl ?? ((...args) => fetch(...args));
   const doSleep = sleepImpl ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -664,6 +674,9 @@ export async function scrapeAll({
   for (const mod of prevMods) {
     if (mod && mod.id !== undefined && !prevById.has(mod.id)) prevById.set(mod.id, mod);
   }
+  const quarantined = captureState
+    ? (id) => isQuarantined(captureState, id, nowISO)
+    : () => false;
 
   const discoveredAllById = new Map();
   let discoveredCount = 0;
@@ -691,20 +704,24 @@ export async function scrapeAll({
     const rep = group.find((entry) => prevById.has(entry.id));
     if (rep) prevReps.push(rep);
   }
-  const existingSorted = prevReps.sort((a, b) => {
-    const aAt = String(prevById.get(a.id)?.capturedAt ?? '');
-    const bAt = String(prevById.get(b.id)?.capturedAt ?? '');
-    if (aAt < bAt) return -1;
-    if (aAt > bAt) return 1;
-    return a.id - b.id;
-  });
+  const existingSorted = prevReps
+    .filter((entry) => !quarantined(entry.id))
+    .sort((a, b) => {
+      const aAt = String(prevById.get(a.id)?.capturedAt ?? '');
+      const bAt = String(prevById.get(b.id)?.capturedAt ?? '');
+      if (aAt < bAt) return -1;
+      if (aAt > bAt) return 1;
+      return a.id - b.id;
+    });
 
   const queue = [];
   let newBudget = maxNewLimit;
   for (const group of groups) {
     if (group.some((entry) => prevById.has(entry.id))) continue;
     if (newBudget <= 0) break;
-    const members = group.slice(0, newBudget).map((entry) => ({ ...entry, isNew: true }));
+    const available = group.filter((entry) => !quarantined(entry.id));
+    if (available.length === 0) continue;
+    const members = available.slice(0, newBudget).map((entry) => ({ ...entry, isNew: true }));
     newBudget -= members.length;
     if (members.length > 0) queue.push({ members });
   }
@@ -793,7 +810,14 @@ export async function scrapeAll({
           captured = true;
         } catch (err) {
           const message = err?.message ?? String(err);
-          failures.push({ id: item.id, slug: item.slug, error: message, message });
+          failures.push({
+            id: item.id,
+            slug: item.slug,
+            error: message,
+            message,
+            kind: classifyFailure(err),
+            status: Number.isFinite(Number(err?.status)) ? Number(err.status) : null,
+          });
         }
         completed += 1;
         if (onCheckpoint && completed % 100 === 0) {
@@ -815,7 +839,8 @@ export async function scrapeAll({
   return {
     snapshot,
     failures,
-    stats: { discovered: discoveredCount, newCaptured, refreshed, carried },
+    capturedIds: [...successById.keys()],
+    stats: { discovered: discoveredCount, newCaptured, refreshed, carried, attempted: completed },
   };
 }
 
@@ -824,7 +849,7 @@ function readJsonFile(filePath) {
 }
 
 function parseCliArgs(argv) {
-  const opts = { all: false, check: false, refreshLimit: 200, concurrency: 4, delayMs: null, maxNew: Infinity };
+  const opts = { all: false, check: false, refreshLimit: 1000, concurrency: 4, delayMs: null, maxNew: Infinity };
   const numericKeys = {
     '--refresh-limit': 'refreshLimit',
     '--concurrency': 'concurrency',
@@ -881,7 +906,6 @@ function writeSnapshotAtomic(snapshotPath, snapshot) {
 
 export async function main(argv = process.argv.slice(2)) {
   const rootDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-  const whitelistPath = path.join(rootDir, 'config', 'whitelist.json');
   const snapshotPath = path.join(rootDir, 'src', '_data', 'mods.json');
 
   let opts;
@@ -893,7 +917,7 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  if (opts.check && opts.all) {
+  if (opts.check) {
     try {
       const snapshot = readJsonFile(snapshotPath);
       const result = validateEntries(snapshot);
@@ -910,38 +934,41 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  if (argv.includes('--check')) {
-    try {
-      const whitelist = readJsonFile(whitelistPath);
-      const snapshot = readJsonFile(snapshotPath);
-      const result = validateSnapshot(snapshot, whitelist);
-      if (!result.ok) {
-        for (const error of result.errors) console.error(`INVALID ${error}`);
-        process.exitCode = 1;
-        return;
-      }
-      console.log(`OK ${snapshot.mods.length} entries`);
-    } catch (err) {
-      console.error(`check failed: ${err?.message ?? String(err)}`);
-      process.exitCode = 1;
-    }
-    return;
-  }
-
   if (opts.all) {
+    const statePath = path.join(rootDir, 'config', 'capture-state.json');
+    let state;
+    try {
+      state = readCaptureState(statePath);
+    } catch (err) {
+      console.error(`capture state unreadable: ${err?.message ?? String(err)}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    const snapshotExists = fs.existsSync(snapshotPath);
     const { previousSnapshot } = readPreviousSnapshot(snapshotPath);
+    if (snapshotExists && !previousSnapshot) {
+      console.error('previous snapshot unreadable; aborting without writing');
+      process.exitCode = 1;
+      return;
+    }
+
     const discoveryDelayMs = opts.delayMs ?? 500;
     const captureDelayMs = opts.delayMs ?? 150;
     const discovery = await discoverCatalog({ delayMs: discoveryDelayMs });
     for (const [category, count] of Object.entries(discovery.byCategory)) {
       console.log(`discovery ${category}=${count}`);
     }
-    for (const failure of discovery.failures) {
-      console.error(`DISCOVER FAIL ${failure.category} page ${failure.page}: ${failure.error}`);
+    const discoveryCheck = assessDiscovery(discovery, state);
+    if (!discoveryCheck.ok) {
+      for (const error of discoveryCheck.errors) console.error(`DISCOVERY ABORT ${error}`);
+      process.exitCode = 1;
+      console.log('discovery aborted; snapshot unchanged');
+      return;
     }
+
     const onCheckpoint = (partial) => {
-      writeSnapshotAtomic(snapshotPath, partial);
-      console.log(`checkpoint ${partial.mods.length} entries`);
+      console.log(`progress ${partial.mods.length} entries`);
     };
     const result = await scrapeAll({
       discovered: discovery.discovered,
@@ -952,53 +979,58 @@ export async function main(argv = process.argv.slice(2)) {
       delayMs: captureDelayMs,
       maxNew: opts.maxNew,
       onCheckpoint,
+      captureState: state,
     });
     for (const failure of result.failures) {
-      console.error(`FAIL ${failure.id} ${failure.slug}: ${failure.error}`);
+      console.error(`FAIL ${failure.kind} ${failure.id} ${failure.slug}: ${failure.error}`);
     }
-    writeSnapshotAtomic(snapshotPath, result.snapshot);
-    const totalFailures = discovery.failures.length + result.failures.length;
+
     const validation = validateEntries(result.snapshot);
     if (!validation.ok) {
       for (const error of validation.errors) console.error(`INVALID ${error}`);
       process.exitCode = 1;
+      console.log('snapshot not written: validation failed');
+      return;
     }
-    if (totalFailures > 0) process.exitCode = 1;
+
+    const systemic = assessSystemicFailure({
+      failures: result.failures,
+      attempted: result.stats.attempted,
+      discoveryFailures: discovery.failures.length,
+    });
+    if (systemic.systemic) {
+      console.error(`SYSTEMIC ABORT ${systemic.reason}`);
+      process.exitCode = 1;
+      console.log('snapshot and capture state unchanged');
+      return;
+    }
+
+    writeSnapshotAtomic(snapshotPath, result.snapshot);
+
+    const now = new Date();
+    const nextState = recordCaptureOutcome(state, {
+      successes: result.capturedIds,
+      failures: result.failures,
+      now,
+    });
+    nextState.discovery = {
+      count: discovery.discovered.length,
+      byCategory: discovery.byCategory,
+      capturedAt: now.toISOString(),
+    };
+    nextState.updatedAt = now.toISOString();
+    writeCaptureStateAtomic(statePath, nextState);
+
     const s = result.stats;
-    console.log(`all: discovered=${s.discovered} new=${s.newCaptured} refreshed=${s.refreshed} carried=${s.carried} failures=${totalFailures}`);
+    console.log(
+      `all: discovered=${s.discovered} new=${s.newCaptured} refreshed=${s.refreshed} carried=${s.carried} failures=${result.failures.length} quarantined=${Object.keys(nextState.failures).length}`,
+    );
     return;
   }
 
-  let whitelist;
-  try {
-    whitelist = readJsonFile(whitelistPath);
-  } catch (err) {
-    console.error(`whitelist unreadable: ${err?.message ?? String(err)}`);
-    process.exitCode = 1;
-    return;
-  }
 
-  const { previousSnapshot, previousIds } = readPreviousSnapshot(snapshotPath);
-
-  const result = await scrapeWhitelist(whitelist, { previousSnapshot, now: new Date() });
-  for (const failure of result.failures) {
-    console.error(`FAIL ${failure.id} ${failure.slug}: ${failure.error}`);
-  }
-
-  writeSnapshotAtomic(snapshotPath, result.snapshot);
-
-  const validation = validateSnapshot(result.snapshot, whitelist);
-  if (!validation.ok) {
-    for (const error of validation.errors) console.error(`INVALID ${error}`);
-    process.exitCode = 1;
-  }
-  const failuresWithoutPrevious = result.failures.filter((failure) => !previousIds.has(failure.id));
-  if (failuresWithoutPrevious.length > 0) process.exitCode = 1;
-  console.log(`OK ${result.snapshot.mods.length}/${wlCount(whitelist)} entries, ${result.failures.length} failures`);
-}
-
-function wlCount(whitelist) {
-  return Array.isArray(whitelist) ? whitelist.length : 0;
+  console.error('whitelist-only capture mode is retired; run with --all');
+  process.exitCode = 1;
 }
 
 const entryPoint = process.argv[1];

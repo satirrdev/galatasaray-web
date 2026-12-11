@@ -5,7 +5,7 @@
   "description": "Static catalog of Android MOD games sourced from AN1.COM",
   "type": "commonjs",
   "scripts": {
-    "scrape": "node scripts/scrape.mjs",
+    "scrape": "node scripts/scrape.mjs --all",
     "build": "eleventy",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "check:hotlinks": "node scripts/check-hotlinks.mjs"
