@@ -51,7 +51,7 @@ Konteks operasi proyek. Design doc yang disetujui ada di `DESIGN.md`. Implementa
 - Edit panel disimpan ke file data kustom plus overrides, sehingga rescrape tidak menimpa hasil edit. Simpan panel melakukan commit data dan aset lalu memicu workflow publish; build situs tetap di Vercel.
 - Autentikasi panel satu admin dengan password. Upload streaming, kuota disk, dan unduhan Range/HEAD wajib.
 - VPS tidak punya cron atau systemd dan tidur saat idle. GitHub Actions tetap menjadi scheduler produksi. VPS tidak boleh dijadikan penjadwal sampai wake terjadwal terbukti.
-- Gate 0 wajib lulus sebelum panel penuh dibangun: buktikan VPS yang tidur bangun saat menerima request publik, ukur latency, dan verifikasi Range. Bila gagal, hosting panel ditinjau ulang.
+- Gate 0 wajib lulus sebelum panel penuh dibangun: buktikan VPS yang tidur bangun saat menerima request publik, ukur latency, dan verifikasi Range. Bila gagal, hosting panel ditinjau ulang. Harness dan format bukti ada di `vps/gate0/README.md`; server dan client hanya memakai builtin Node 22.
 - Spesifikasi VPS: 2 vCPU EPYC, RAM berkisar 723Mi sampai 1.2Gi, zram swap 256Mi, disk 30GB dengan sekitar 25GB bebas, Node default 26, Node 22 lewat `mise exec node@22 -- ...`. Tidak ada Docker. Scraper di VPS memakai concurrency 2 dan delay 250ms.
 
 ## Batas Mesin
