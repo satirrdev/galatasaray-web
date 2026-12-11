@@ -15,6 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,10 +31,10 @@ jobs:
         run: npm ci
 
       - name: Scrape mods snapshot
-        run: npm run scrape
+        run: npm run scrape -- --all
 
       - name: Validate snapshot
-        run: npm run scrape -- --check
+        run: npm run scrape -- --all --check
 
       - name: Run tests
         run: npm test
