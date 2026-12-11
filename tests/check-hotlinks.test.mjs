@@ -147,3 +147,22 @@ test('a thrown fetch is recorded as status 0 and checking continues', async () =
   assert.deepEqual(result.failures, [{ id: 7523, url: badUrl, status: 0 }]);
   assert.equal(calls.length, 5);
 });
+
+test('206 partial content with image type passes, 206 non-image fails', async () => {
+  const badUrl = 'https://cdn.example/7523/icon.png';
+  const { fetchImpl } = makeFetch((url) => {
+    if (url === badUrl) return { status: 206, contentType: 'text/html; charset=utf-8' };
+    return { status: 206, contentType: 'image/webp' };
+  });
+  const result = await checkHotlinks([mod(7523)], { fetchImpl });
+
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.failures, [{ id: 7523, url: badUrl, status: 206 }]);
+});
+
+test('206 partial content image responses all pass', async () => {
+  const { fetchImpl } = makeFetch(() => ({ status: 206, contentType: 'image/png' }));
+  const result = await checkHotlinks([mod(7523)], { fetchImpl });
+
+  assert.deepEqual(result, { ok: true, failures: [] });
+});

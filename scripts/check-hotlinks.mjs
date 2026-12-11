@@ -1,6 +1,7 @@
 // Verifies hotlinked AN1 images without downloading them.
 // Each unique URL gets one GET range request. A URL passes only on
-// status 200 with a content type starting with "image/".
+// status 200 (full response) or 206 (partial content for the range)
+// with a content type starting with "image/".
 
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -84,7 +85,7 @@ export async function checkHotlinks(modsInput, { fetchImpl } = {}) {
     const contentType = contentTypeOf(response);
     const isImage =
       typeof contentType === 'string' && contentType.trim().toLowerCase().startsWith('image/');
-    if (status !== 200 || !isImage) {
+    if ((status !== 200 && status !== 206) || !isImage) {
       failures.push({ id, url, status });
     }
   }
@@ -132,7 +133,7 @@ async function main() {
   const { ok, failures } = await checkHotlinks(snapshot);
   if (!ok) {
     console.error(
-      `Hotlink check failed: ${failures.length} of ${targets.length} URLs did not return 200 image/*.`
+      `Hotlink check failed: ${failures.length} of ${targets.length} URLs did not return 200/206 image/*.`
     );
     for (const failure of failures) {
       console.error(`  FAIL id=${failure.id} status=${failure.status} url=${failure.url}`);
@@ -141,7 +142,7 @@ async function main() {
     return;
   }
 
-  console.log(`Hotlink check passed: all ${targets.length} URLs returned 200 image/*.`);
+  console.log(`Hotlink check passed: all ${targets.length} URLs returned 200/206 image/*.`);
 }
 
 const entryPoint = process.argv[1] ? pathToFileURL(process.argv[1]).href : null;
