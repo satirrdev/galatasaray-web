@@ -1,6 +1,6 @@
 # GALATASA Design Doc
 
-Reading this as: catalog site for English-speaking Android mod seekers, in a Dark Frutiger Aero skeuomorphic style, dial ENERGY 3 / RHYTHM 2 / MOTION 2.
+Reading this as: catalog site for English-speaking Android mod seekers, in a Dark Frutiger Aero skeuomorphic style, dial ENERGY 3 / RHYTHM 2 / MOTION 1.
 
 ## Intent
 
@@ -41,7 +41,7 @@ A (statis, scrape saat build, rebuild terjadwal) dipilih pemilik. B (hybrid reso
 - Tombol unduh glossy hanya untuk CTA unduh utama: satu-satunya aksi yang benar-benar terjadi.
 - Kartu bervariasi mengikuti isi: menghindari grid identik seragam (R-14).
 - Font sistem berlapis Segoe UI: font era Vista/7 yang otentik, tanpa webfont pihak ketiga (privasi dan berat).
-- Motion hover/reveal seperlunya, berhenti pada `prefers-reduced-motion`: tema ini soal permukaan, bukan koreografi (R-19).
+- Motion hanya hover dan transisi kecil saja, berhenti pada `prefers-reduced-motion`: tema ini soal permukaan, bukan koreografi (R-19).
 
 Semua teks wajib WCAG AA, target sentuh 44px, fokus terlihat, tanpa widget dekoratif yang menyamar sebagai kontrol berfungsi. Rasio kontras terhitung dicatat subagent pelaksana Task 4 di bagian bawah file ini saat implementasi.
 
@@ -80,3 +80,16 @@ Palet terpilih di `src/css/main.css`: latar `#06110e`, permukaan `#0c1d17`, perm
 Semua pasangan utama di atas lulus AA untuk teks normal (4.5:1) dan teks besar (3:1).
 
 Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vista.css` disalin ke `vendor/frutiger-theme.css`). Token tema vista terang (latar `#f1f5f9`, teks `#0f172a`), jadi token gelap di atas ditimpa di `src/css/main.css`; vista dipilih karena wallpapernya paling gelap di antara tema yang diperiksa (gradien `#0f172a` ke cyan) dan paling dekat ke Dark Aero, dibanding windows7 (biru terang) dan aero (biru terang).
+
+## Pengecualian teks AN1 dan override UI (2026-12-11)
+
+- Lingkup opsi 1 adalah teks dan branding saja. Semua penyebutan teks AN1 dihapus dari tampilan situs, termasuk footer, meta description default, beranda, katalog, kategori, search, panel unduh, dan halaman privacy, lalu diganti teks generik yang tetap faktual tanpa nama tersebut.
+- Dua pengecualian eksplisit pemilik dipertahankan penuh. Pertama, halaman DMCA tetap menyatakan data dan link unduhan bersumber dari AN1.COM, dengan jalur takedown lewat GitHub Issues bila `githubUrl` terisi dan teks tanpa anchor mati bila belum terisi. Kedua, baris "Rating from AN1: X (Y votes on AN1)" di halaman detail tetap sebagai atribusi rating.
+- Penegasan eksplisit pemilik: ikon, deskripsi, dan screenshot tetap disertakan. Ikon game tetap dirender di game-card dan di kepala detail, hotlink dari URL snapshot apa adanya, dengan width/height 96 dan alt. Screenshot tetap dirender di detail pada grid 16/9, lazy, width 640 height 360, alt, dan onerror hide. Bagian Description di detail tetap dirender dari `mod.description`. Indeks pencarian tertanam tetap memuat field `icon`.
+- R-39: `src/css/main.css` sekarang memberi `cursor: pointer` untuk `a[href]`, `button`, `summary`, `select`, `label`, dan input interaktif (`button`, `submit`, `reset`, `checkbox`, `radio`, `file`), serta `cursor: not-allowed` untuk kontrol `:disabled`.
+- R-06: `text-transform: uppercase` dan `letter-spacing` pada `.facts dt` dihapus, kembali sentence case.
+- R-19: klaim dial di dokumen ini dikoreksi menjadi ENERGY 3 / RHYTHM 2 / MOTION 1. Kalimat motion diselaraskan: hover dan transisi kecil saja, berhenti pada `prefers-reduced-motion`. Tidak ada scroll-reveal yang ditambahkan.
+- R-09: elemen `.hero__kicker` "GALATASA" di atas h1 beranda dihapus.
+- R-27: beranda sekarang punya empty state "No games are present in the current snapshot yet." bila `latestMods` kosong dan "No categories are present in the current snapshot yet." bila `categoryList` kosong. Empty text katalog serta loading, no-results, dan error pada search yang sudah ada dipertahankan.
+- R-14: di seksi Latest beranda saja, kartu pertama lebih menonjol lewat kelas `latest-section` pada section di `src/index.webc` dan aturan CSS kartu pertama membesar dengan span dua kolom pada layar lebar. Katalog dan kategori tetap grid seragam agar alasan pemindaian katalog yang sudah tertulis di dokumen ini tetap berlaku.
+- Yang sudah lolos dipertahankan: rasio kontras tercatat di atas, `backdrop-filter` hanya header dan download-panel, glow hanya tombol unduh utama, `focus-visible` terlihat, `prefers-reduced-motion` mematikan animasi, target sentuh 44px, satu h1 per halaman, dan copy baru tanpa em dash dan tanpa buzzword atau CTA generik.

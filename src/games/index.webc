@@ -1,10 +1,10 @@
 ---
 layout: layout.webc
 title: All games
-description: Full GALATASA catalog of Android MOD games sourced from AN1.COM, sorted by latest update.
+description: Full GALATASA catalog of Android MOD games, sorted by latest update.
 ---
 <h1>All games</h1>
-<p class="lead">Every game in the current GALATASA snapshot, sorted by latest update date from AN1.COM.</p>
+<p class="lead">Every game in the current GALATASA snapshot, sorted by latest update date.</p>
 <section aria-labelledby="all-games-heading">
   <h2 id="all-games-heading">Game catalog</h2>
   <p webc:if="!$data.modList || !$data.modList.length">No games are present in the current snapshot.</p>

@@ -1,26 +1,27 @@
 ---
 layout: layout.webc
 title: Android MOD game catalog
-description: GALATASA catalog of Android MOD games with data and download links from AN1.COM. Browse the latest updated games and categories.
+description: GALATASA catalog of Android MOD games. Browse the latest updated games and categories.
 ---
 <section class="hero">
   <div class="hero__orb" aria-hidden="true"></div>
-  <p class="hero__kicker">GALATASA</p>
-  <h1>Android MOD games, sourced from AN1.COM</h1>
-  <p class="hero__lead">Browse game listings captured from AN1.COM. Download buttons go to files hosted by AN1, and GALATASA does not host APK files.</p>
+  <h1>Android MOD games</h1>
+  <p class="hero__lead">Browse game listings in this catalog. Download buttons go to the file host, and GALATASA does not host APK files.</p>
   <div class="hero__actions">
     <a class="btn btn--primary" href="/games/">Browse all games</a>
     <a class="btn" href="/search/">Search games</a>
   </div>
 </section>
-<section aria-labelledby="latest-heading">
+<section class="latest-section" aria-labelledby="latest-heading">
   <h2 id="latest-heading">Latest updated games</h2>
+  <p webc:if="!$data.latestMods || !$data.latestMods.length">No games are present in the current snapshot yet.</p>
   <div class="card-grid">
     <game-card webc:for="mod of $data.latestMods" :@mod="mod"></game-card>
   </div>
 </section>
 <section aria-labelledby="categories-heading">
   <h2 id="categories-heading">Categories</h2>
+  <p webc:if="!$data.categoryList || !$data.categoryList.length">No categories are present in the current snapshot yet.</p>
   <ul class="category-list">
     <li webc:for="cat of $data.categoryList">
       <a :href="'/games/' + cat.categorySlug + '/'" @text="cat.category"></a>

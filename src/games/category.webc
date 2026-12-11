@@ -2,7 +2,7 @@
 layout: layout.webc
 ---
 <h1><span @text="category.category"></span> games</h1>
-<p class="lead"><span @text="category.count"></span> <span @text="category.count === 1 ? 'game' : 'games'"></span> in this category. Latest update <span @text="category.latestUpdatedAt"></span>, from AN1.COM data.</p>
+<p class="lead"><span @text="category.count"></span> <span @text="category.count === 1 ? 'game' : 'games'"></span> in this category. Latest update <span @text="category.latestUpdatedAt"></span>.</p>
 <section aria-labelledby="category-games-heading">
   <h2 id="category-games-heading">Games in <span @text="category.category"></span></h2>
   <div class="card-grid">

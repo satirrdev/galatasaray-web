@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const SITE = join(ROOT, "_site");
@@ -12,6 +12,10 @@ function readSite(rel) {
 
 function countH1(html) {
   return (html.match(/<h1[\s>]/g) || []).length;
+}
+
+function escapeAttr(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function internalHrefs(html) {
@@ -40,6 +44,37 @@ function allHtmlFiles(dir = SITE, acc = []) {
   }
   return acc;
 }
+
+// Visible authored text check for the AN1 branding removal. href/src values
+// legitimately carry the capture host in URLs, script blocks carry the search
+// index icons, meta tags carry a slice of the captured description on detail
+// pages, and the captured description paragraph itself can mention the source
+// by chance. Those are stripped here; the old authored phrases are checked
+// separately on the raw HTML, and the template source scan below catches any
+// authored AN1 a meta tag might otherwise hide.
+function stripUrlsCapturedTextAndRating(html) {
+  let out = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  out = out.replace(/<p class="description"[^>]*>[\s\S]*?<\/p>/g, '<p class="description"></p>');
+  out = out.replace(/<p[^>]*>\s*Rating from AN1:[\s\S]*?<\/p>/g, "<p></p>");
+  out = out.replace(/<meta\b[^>]*>/gi, "");
+  out = out.replace(/\s(?:href|src)="[^"]*"/g, "");
+  return out;
+}
+
+const AUTHORED_AN1_PHRASES = [
+  "AN1.COM",
+  "Files are hosted by AN1",
+  "File page on AN1",
+  "Game page on AN1",
+  "Images load directly from AN1",
+  "Images from AN1",
+  "images loaded from AN1",
+  "captured from AN1",
+  "sourced from AN1",
+  "from AN1.COM data",
+  "files hosted by AN1",
+  "hosted by AN1",
+];
 
 test("homepage has one h1, lang en, and a link to games catalog", () => {
   const html = readSite("index.html");
@@ -75,7 +110,7 @@ test("detail page for mod 7523 when present in snapshot", (t) => {
   const apk = hrefs.find((h) => h.startsWith("https://files.an1.net/") && h.includes(".apk"));
   assert.ok(apk, "detail page should link an allowlisted APK on files.an1.net");
   assert.ok(apk.includes(mod.version), `apk href should contain version ${mod.version}`);
-  const apkAnchor = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).find((tag) => tag.includes(`href="${mod.apkUrl}"`));
+  const apkAnchor = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).find((tag) => tag.includes(`href="${mod.apkUrl}"`) || tag.includes(`href="${escapeAttr(mod.apkUrl)}"`));
   assert.ok(apkAnchor, "primary APK anchor should use the snapshot apkUrl");
   assert.ok(apkAnchor.includes('referrerpolicy="no-referrer"'), "primary APK anchor should carry referrerpolicy no-referrer");
   assert.ok(apkAnchor.includes('rel="noopener noreferrer"'), "primary APK anchor should carry rel noopener noreferrer");
@@ -84,7 +119,96 @@ test("detail page for mod 7523 when present in snapshot", (t) => {
   assert.ok(html.includes("AN1"), "detail page should attribute data to AN1");
 });
 
-test("every built detail page primary APK anchor carries referrerpolicy no-referrer", () => {
+test("built pages other than DMCA carry AN1 only in the rating line", () => {
+  const files = allHtmlFiles();
+  assert.ok(files.length > 0, "expected built html files");
+  let checked = 0;
+  for (const file of files) {
+    const rel = relative(SITE, file).split(sep).join("/");
+    if (rel === "dmca/index.html") continue;
+    const html = readFileSync(file, "utf8");
+    for (const phrase of AUTHORED_AN1_PHRASES) {
+      assert.equal(html.includes(phrase), false, `${rel} still carries authored AN1 phrase: ${phrase}`);
+    }
+    const stripped = stripUrlsCapturedTextAndRating(html);
+    assert.equal(stripped.includes("AN1"), false, `${rel} carries AN1 outside the rating line`);
+    checked += 1;
+  }
+  assert.ok(checked > 0, "expected at least one built page other than DMCA");
+});
+
+test("authored src templates keep AN1 only in DMCA and the detail rating line", () => {
+  const srcRoot = join(ROOT, "src");
+  const authored = [];
+  (function walk(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "_data") walk(full);
+      } else if (/\.(webc|js|css)$/.test(entry.name)) {
+        authored.push(full);
+      }
+    }
+  })(srcRoot);
+  assert.ok(authored.length > 0, "expected authored src files");
+  for (const file of authored) {
+    const rel = relative(ROOT, file).split(sep).join("/");
+    if (rel === "src/dmca.webc") continue;
+    let text = readFileSync(file, "utf8");
+    text = text.replace(/Rating from AN1[\s\S]*?<\/p>/g, "</p>");
+    assert.equal(text.includes("AN1"), false, `${rel} should not mention AN1 outside DMCA and the rating line`);
+  }
+});
+
+test("DMCA page retains the explicit AN1.COM source statement", () => {
+  const html = readSite("dmca/index.html");
+  assert.ok(html.includes("AN1.COM"), "DMCA page should state data and download links come from AN1.COM");
+});
+
+test("detail 7523 keeps icon, screenshots, and description when present", (t) => {
+  const modsPath = join(ROOT, "src/_data/mods.json");
+  if (!existsSync(modsPath)) {
+    t.skip("snapshot mods.json not present yet");
+    return;
+  }
+  const snapshot = JSON.parse(readFileSync(modsPath, "utf8"));
+  const list = Array.isArray(snapshot) ? snapshot : snapshot.mods;
+  const mod = (list || []).find((m) => m.id === 7523);
+  if (!mod) {
+    t.skip("mod 7523 not in current snapshot");
+    return;
+  }
+  const html = readSite(`games/${mod.slug}/index.html`);
+  if (mod.icon) {
+    assert.ok(html.includes(`src="${mod.icon}"`), "detail page should render the snapshot icon by hotlink");
+    assert.match(html, /class="detail-icon"[^>]*width="96"[^>]*height="96"|width="96"[^>]*height="96"[^>]*class="detail-icon"/);
+  }
+  const shots = mod.screenshots || [];
+  if (shots.length) {
+    assert.ok(html.includes(`src="${shots[0].full}"`), "detail page should render at least one screenshot");
+    assert.ok(html.includes('width="640"'), "screenshot should keep width 640");
+    assert.ok(html.includes('height="360"'), "screenshot should keep height 360");
+    assert.ok(html.includes('class="screenshot"'), "screenshot grid markup should be present");
+  }
+  if (mod.description) {
+    assert.ok(html.includes('class="description"'), "description section should be present");
+    const snippet = String(mod.description).slice(0, 50);
+    assert.ok(html.includes(snippet), "description text from the snapshot should be rendered");
+  }
+  const home = readSite("index.html");
+  assert.ok(home.includes('class="game-card__icon"'), "homepage cards should render icons");
+  assert.match(home, /<img[^>]*class="game-card__icon"/);
+});
+
+test("homepage template declares empty states for latest games and categories", () => {
+  // Source inspection only: a non-empty snapshot renders neither string in
+  // _site, and changing the snapshot to force the branch is out of scope.
+  const src = readFileSync(join(ROOT, "src/index.webc"), "utf8");
+  assert.ok(src.includes("No games are present in the current snapshot yet."), "index template should declare the latest games empty state");
+  assert.ok(src.includes("No categories are present in the current snapshot yet."), "index template should declare the categories empty state");
+});
+
+test("every built detail page primary APK anchor carries referrerpolicy no-referrer", (t) => {
   const modsPath = join(ROOT, "src/_data/mods.json");
   const snapshot = JSON.parse(readFileSync(modsPath, "utf8"));
   const list = Array.isArray(snapshot) ? snapshot : snapshot.mods;
@@ -97,11 +221,12 @@ test("every built detail page primary APK anchor carries referrerpolicy no-refer
     const html = readFileSync(file, "utf8");
     const apkAnchor = [...html.matchAll(/<a\b[^>]*>/g)]
       .map((m) => m[0])
-      .find((tag) => tag.includes("download-btn--primary") && tag.includes(`href="${mod.apkUrl}"`));
+      .find((tag) => tag.includes("download-btn--primary") && (tag.includes(`href="${mod.apkUrl}"`) || tag.includes(`href="${escapeAttr(mod.apkUrl)}"`)));
     assert.ok(apkAnchor, `${file} should have a primary APK anchor with the snapshot apkUrl`);
     assert.ok(apkAnchor.includes('referrerpolicy="no-referrer"'), `${file} primary APK anchor should carry referrerpolicy no-referrer`);
     assert.ok(apkAnchor.includes('rel="noopener noreferrer"'), `${file} primary APK anchor should carry rel noopener noreferrer`);
   }
+  t.diagnostic(`checked ${detailFiles.length} built detail pages for referrerpolicy`);
 });
 
 test("every internal href points to a file built in _site", () => {

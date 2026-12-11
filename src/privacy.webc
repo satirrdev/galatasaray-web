@@ -1,7 +1,7 @@
 ---
 layout: layout.webc
 title: Privacy
-description: "GALATASA privacy facts: no accounts, no tracking cookies, no third party analytics, images loaded from AN1, downloads hosted by AN1."
+description: "GALATASA privacy facts: no accounts, no tracking cookies, no third party analytics, images load from a third party host, downloads go to a third party file host."
 ---
 <h1>Privacy</h1>
 <section aria-labelledby="privacy-account-heading">
@@ -9,12 +9,12 @@ description: "GALATASA privacy facts: no accounts, no tracking cookies, no third
   <p>GALATASA has no user accounts. The site sets no tracking cookies and loads no third party analytics scripts.</p>
 </section>
 <section aria-labelledby="privacy-images-heading">
-  <h2 id="privacy-images-heading">Images from AN1</h2>
-  <p>Game icons and screenshots load directly from AN1.COM servers. When your browser loads those images, AN1 can see your IP address and the image request details.</p>
+  <h2 id="privacy-images-heading">Images from a third party host</h2>
+  <p>Game icons and screenshots load directly from a third party host. When your browser loads those images, that host can see your IP address, your User-Agent, and the image request details.</p>
 </section>
 <section aria-labelledby="privacy-downloads-heading">
   <h2 id="privacy-downloads-heading">Downloads</h2>
-  <p>Download buttons link to files hosted on files.an1.net and to pages on an1.com. The transfer of a download happens between your browser and AN1.</p>
+  <p>Download buttons link to files and pages on a third party file host. When you click a download, that host can see your IP address and your User-Agent. The transfer of a download happens between your browser and that host.</p>
 </section>
 <section aria-labelledby="privacy-search-heading">
   <h2 id="privacy-search-heading">Search queries</h2>
@@ -22,5 +22,5 @@ description: "GALATASA privacy facts: no accounts, no tracking cookies, no third
 </section>
 <section aria-labelledby="privacy-claims-heading">
   <h2 id="privacy-claims-heading">Limits of this statement</h2>
-  <p>GALATASA makes no claim of encryption for traffic between your browser and AN1 or files.an1.net. This page describes the GALATASA site only.</p>
+  <p>GALATASA makes no claim of encryption for traffic between your browser and the third party hosts used for images and downloads. This page describes the GALATASA site only.</p>
 </section>
