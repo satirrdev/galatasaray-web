@@ -1,0 +1,22 @@
+{
+  "name": "galatasa",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Static catalog of Android MOD games sourced from AN1.COM",
+  "type": "commonjs",
+  "scripts": {
+    "scrape": "node scripts/scrape.mjs",
+    "build": "eleventy",
+    "test": "node --test tests/",
+    "check:hotlinks": "node scripts/check-hotlinks.mjs"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "devDependencies": {
+    "@11ty/eleventy": "^3.1.8",
+    "@11ty/eleventy-plugin-webc": "^0.11.2",
+    "@frutiger.js/core": "^1.14.1",
+    "node-html-parser": "^9.0.17"
+  }
+}
