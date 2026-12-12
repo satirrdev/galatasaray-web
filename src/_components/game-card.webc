@@ -1,11 +1,10 @@
 <article class="game-card">
   <div class="game-card__icon-wrap" webc:if="mod && mod.icon">
-    <img class="game-card__icon" :src="mod.icon" :alt="mod.title + ' icon'" width="96" height="96" loading="lazy" onerror="this.hidden = true">
+    <img class="game-card__icon" :src="mod.icon" alt="" width="96" height="96" loading="lazy" decoding="async" onerror="this.parentElement.hidden = true">
   </div>
   <div class="game-card__body">
     <h3 class="game-card__title"><a :href="'/games/' + mod.slug + '/'" @text="mod.title"></a></h3>
-    <p class="game-card__meta" @text="mod.developer"></p>
-    <p class="game-card__meta">Version <span @text="mod.version"></span></p>
-    <p class="game-card__meta"><a :href="'/games/' + mod.categorySlug + '/'" @text="mod.category"></a></p>
+    <p class="game-card__meta"><span @text="mod.developer"></span><span webc:if="mod.category"> · <a :href="'/games/' + mod.categorySlug + '/'" @text="mod.category"></a></span></p>
+    <p class="game-card__meta" @text="'Version ' + mod.version + (mod.updatedAt ? ' · Updated ' + formatDate(mod.updatedAt) : '')"></p>
   </div>
 </article>

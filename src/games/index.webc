@@ -4,11 +4,9 @@ title: All games
 description: Full GALATASA catalog of Android MOD games, sorted by latest update.
 ---
 <h1>All games</h1>
-<p class="lead">Every game in the current GALATASA snapshot, sorted by latest update date.</p>
-<section aria-labelledby="all-games-heading">
-  <h2 id="all-games-heading">Game catalog</h2>
-  <p webc:if="!$data.modList || !$data.modList.length">No games are present in the current snapshot.</p>
-  <div class="card-grid">
-    <game-card webc:for="mod of $data.modList" :@mod="mod"></game-card>
-  </div>
-</section>
+<p class="lead"><span @text="formatNumber($data.catalogStats.count)"></span> games in the current snapshot, sorted by latest update.</p>
+<h2>Newest first</h2>
+<p webc:if="!$data.modList || !$data.modList.length">No games are present in the current snapshot.</p>
+<div class="card-grid">
+  <game-card webc:for="mod of $data.modList" :@mod="mod"></game-card>
+</div>

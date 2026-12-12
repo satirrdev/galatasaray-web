@@ -3,29 +3,38 @@ layout: layout.webc
 title: Android MOD game catalog
 description: GALATASA catalog of Android MOD games. Browse the latest updated games and categories.
 ---
-<section class="hero">
-  <div class="hero__orb" aria-hidden="true"></div>
-  <h1>Android MOD games</h1>
-  <p class="hero__lead">Browse game listings in this catalog. Download buttons go to the file host, and GALATASA does not host APK files.</p>
+<section class="hero" aria-labelledby="hero-heading">
+  <h1 id="hero-heading">Android MOD games</h1>
+  <p class="hero__lead">A catalog of Android MOD games with direct links to the files. Downloads open on the file host; GALATASA keeps no APK copies.</p>
+  <p class="hero__facts" webc:if="$data.catalogStats.count">
+    <span @text="formatNumber($data.catalogStats.count) + ' games'"></span>
+    <span @text="$data.catalogStats.categoryCount + ($data.catalogStats.categoryCount === 1 ? ' category' : ' categories')"></span>
+    <span webc:if="$data.catalogStats.latestUpdatedAt" @text="'Latest update ' + formatDate($data.catalogStats.latestUpdatedAt)"></span>
+  </p>
   <div class="hero__actions">
-    <a class="btn btn--primary" href="/games/">Browse all games</a>
-    <a class="btn" href="/search/">Search games</a>
+    <a class="btn btn--primary" href="/games/">Browse the catalog</a>
+    <a class="hero__link" href="/search/">Search titles</a>
   </div>
 </section>
-<section class="latest-section" aria-labelledby="latest-heading">
-  <h2 id="latest-heading">Latest updated games</h2>
+<section class="page-section" aria-labelledby="latest-heading">
+  <div class="section-head">
+    <h2 id="latest-heading">Latest updates</h2>
+    <a href="/games/">All games</a>
+  </div>
   <p webc:if="!$data.latestMods || !$data.latestMods.length">No games are present in the current snapshot yet.</p>
   <div class="card-grid">
     <game-card webc:for="mod of $data.latestMods" :@mod="mod"></game-card>
   </div>
 </section>
-<section aria-labelledby="categories-heading">
-  <h2 id="categories-heading">Categories</h2>
+<section class="page-section" aria-labelledby="categories-heading">
+  <div class="section-head">
+    <h2 id="categories-heading">Categories</h2>
+  </div>
   <p webc:if="!$data.categoryList || !$data.categoryList.length">No categories are present in the current snapshot yet.</p>
   <ul class="category-list">
     <li webc:for="cat of $data.categoryList">
       <a :href="'/games/' + cat.categorySlug + '/'" @text="cat.category"></a>
-      <span class="meta" @text="'(' + cat.count + (cat.count === 1 ? ' game' : ' games') + ', latest update ' + cat.latestUpdatedAt + ')'"></span>
+      <span class="meta" @text="formatNumber(cat.count) + (cat.count === 1 ? ' game, latest update ' : ' games, latest update ') + formatDate(cat.latestUpdatedAt)"></span>
     </li>
   </ul>
 </section>

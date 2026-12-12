@@ -22,23 +22,23 @@ GALATASA adalah katalog game MOD Android berbahasa Inggris yang ringan dari data
 
 ## Constraints
 
-- Stack: Eleventy, WebC, `@frutiger.js/core`, parser `node-html-parser`, test `node --test`.
+- Stack: Eleventy, WebC, parser `node-html-parser`, test `node --test`. CSS ditulis tangan di `src/css/main.css` dengan custom properties; tanpa paket tema pihak ketiga.
 - Nama tampil GALATASA; folder proyek `E:/workspace/galatasaray-web`; konteks lengkap di `E:/workspace/plan/GALATA$ARAY MODS.md`.
 - Install mesin ini ke `E:/.installed` (npm cache via `.npmrc`), bukan `C:`. Tanpa install global.
 - Hosting produksi Vercel dari repo GitHub; GitHub Pages tidak menjadi situs publik.
 - Jadwal: GitHub Actions cron `0 */6 * * *` + manual dispatch; commit snapshot hanya bila berubah.
-- Antislop mode sesi: `after` (audit setelah proyek jadi), keputusan arah dicatat di sini.
+- Antislop mode sesi: `during` (override sesi 2026-12-12) untuk pass perbaikan UI; keputusan dan penghapusan dicatat di bagian bawah file ini.
 - Node 22 (`.nvmrc`), bahasa situs Inggris.
 
 ## Pendekatan yang Dipilih
 
-A (statis, scrape saat build, rebuild terjadwal) dipilih pemilik. B (hybrid resolver runtime) ditolak karena menambah endpoint yang harus dilindungi. C (scrape di browser via proxy publik) dicoret karena membocorkan aktivitas pengunjung ke pihak ketiga (R-37 conflict protocol dicatat untuk gloss/gradien/glass: motif aero dipertahankan terbatas di hero dan panel unduh, dibatasi 1 sampai 2 elemen fokus per layar).
+A (statis, scrape saat build, rebuild terjadwal) dipilih pemilik. B (hybrid resolver runtime) ditolak karena menambah endpoint yang harus dilindungi. C (scrape di browser via proxy publik) dicoret karena membocorkan aktivitas pengunjung ke pihak ketiga. R-37 conflict protocol untuk gloss/gradien/glass: motif aero kini hanya tersisa sebagai header sticky desktop ber-`backdrop-filter`; orb, gradien kartu, dan glow dihapus pada pass antislop 2026-12-12.
 
 ## Alasan Visual (R-31)
 
 - Warna hitam kehijauan + aksen lime: cairan hijau di atas hitam adalah motif identitas referensi (R-01 purpose: identitas).
-- Orb glossy/gradien hanya hero dan panel unduh: satu titik fokus per layar.
-- Tombol unduh glossy hanya untuk CTA unduh utama: satu-satunya aksi yang benar-benar terjadi.
+- Hero dipimpin konten: judul, satu kalimat, fakta snapshot nyata, satu CTA utama. Tanpa orb dan tanpa kartu gradien.
+- Aksen lime hanya untuk CTA unduh utama, focus ring, dan border panel unduh. Link teks, border kartu, dan pemisah memakai netral.
 - Kartu bervariasi mengikuti isi: menghindari grid identik seragam (R-14).
 - Font sistem berlapis Segoe UI: font era Vista/7 yang otentik, tanpa webfont pihak ketiga (privasi dan berat).
 - Motion hanya hover dan transisi kecil saja, berhenti pada `prefers-reduced-motion`: tema ini soal permukaan, bukan koreografi (R-19).
@@ -55,7 +55,7 @@ Semua teks wajib WCAG AA, target sentuh 44px, fokus terlihat, tanpa widget dekor
 ## Entry Point Terverifikasi dari Paket Terinstall (Task 1)
 
 - `@11ty/eleventy` 3.1.8, `@11ty/eleventy-plugin-webc` 0.11.2, `node-html-parser` 9.0.17 (dari `package.json` hasil install lokal).
-- `@frutiger.js/core` 1.14.1: `main` dan `style` menunjuk `./dist/styles.css`; exports menyediakan `./styles.css` ke file yang sama, `./reset`, `./tokens`, `./components`, `./utilities`, dan tema `./dist/themes/{aero,ocean,meadow,sunset,vista,windows7}.css`. Paket adalah CSS murni tanpa runtime JS. Integrasi di Eleventy dilakukan dengan passthrough-copy `dist/styles.css` (dan tema terpilih bila dipakai) ke output, lalu `<link>` dari layout; token tema terang bila ada ditimpa variabel gelap di `src/css/main.css`, bukan diasumsikan otomatis gelap.
+- `@frutiger.js/core` 1.14.1: `main` dan `style` menunjuk `./dist/styles.css`; exports menyediakan `./styles.css` ke file yang sama, `./reset`, `./tokens`, `./components`, `./utilities`, dan tema `./dist/themes/{aero,ocean,meadow,sunset,vista,windows7}.css`. Paket adalah CSS murni tanpa runtime JS. Integrasi di Eleventy dilakukan dengan passthrough-copy `dist/styles.css` (dan tema terpilih bila dipakai) ke output, lalu `<link>` dari layout; token tema terang bila ada ditimpa variabel gelap di `src/css/main.css`, bukan diasumsikan otomatis gelap. Ketergantungan dan passthrough ini dilepas pada 2026-12-12; lihat bagian pass antislop.
 
 ## Keputusan Kecil Builder
 
@@ -79,7 +79,7 @@ Palet terpilih di `src/css/main.css`: latar `#06110e`, permukaan `#0c1d17`, perm
 
 Semua pasangan utama di atas lulus AA untuk teks normal (4.5:1) dan teks besar (3:1).
 
-Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vista.css` disalin ke `vendor/frutiger-theme.css`). Token tema vista terang (latar `#f1f5f9`, teks `#0f172a`), jadi token gelap di atas ditimpa di `src/css/main.css`; vista dipilih karena wallpapernya paling gelap di antara tema yang diperiksa (gradien `#0f172a` ke cyan) dan paling dekat ke Dark Aero, dibanding windows7 (biru terang) dan aero (biru terang).
+Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vista.css` disalin ke `vendor/frutiger-theme.css`). Dihapus pada 2026-12-12; output tidak lagi memuat `vendor/frutiger*.css`. Token tema vista terang (latar `#f1f5f9`, teks `#0f172a`), jadi token gelap di atas ditimpa di `src/css/main.css`; vista dipilih karena wallpapernya paling gelap di antara tema yang diperiksa (gradien `#0f172a` ke cyan) dan paling dekat ke Dark Aero, dibanding windows7 (biru terang) dan aero (biru terang).
 
 ## Pengecualian teks AN1 dan override UI (2026-12-11)
 
@@ -102,3 +102,19 @@ Tema frutiger terpilih: `vista` (`node_modules/@frutiger.js/core/dist/themes/vis
 - Publikasi tenang dipasang di tiga lapis: robots `Disallow: /`, meta `noindex, nofollow` di setiap halaman, dan header `X-Robots-Tag`. Repo publik tidak ditautkan dari situs, dan slot `githubUrl` dihapus.
 - Deploy produksi memakai Vercel CLI dari GitHub Actions, bukan Git integration. Alur workflow: scrape, validasi, test, build, deploy, lalu commit snapshot dan state. Output CLI Vercel diredam agar URL deployment tidak muncul di log publik.
 - Kontak DMCA memakai slot `dmcaEmail`. Panel admin VPS dan upload APK direncanakan setelah Gate 0 wake, latency, dan Range terbukti.
+
+## Pass antislop UI (2026-12-12)
+
+Mode `during` dengan override sesi. Fokus: hapus implementasi slop tanpa mengubah arah Dark Frutiger Aero, dial ENERGY 3 / RHYTHM 2 / MOTION 1.
+
+- `@frutiger.js/core` dilepas dari `package.json` dan `package-lock.json`. Passthrough `vendor/frutiger*.css` dihapus dari `eleventy.config.js`; keluaran `_site` tidak lagi memuat aset vendor. Seluruh CSS berasal dari `src/css/main.css`.
+- Beranda: orb dan kartu gradien dihapus. Hero berisi h1, satu kalimat, tiga fakta snapshot nyata (jumlah game, jumlah kategori, tanggal update terbaru), satu CTA `Browse the catalog`, dan link teks `Search titles`. Tidak ada statistik karangan.
+- Aksen: lime hanya untuk tombol unduh utama, `:focus-visible`, dan border panel unduh. Border kartu, pemisah daftar, dan link teks memakai `--border` atau `--border-strong` netral.
+- Glass: `backdrop-filter` hanya di header sticky desktop. Header mobile statis tanpa blur. Panel unduh solid `--surface-2` dengan border aksen, tanpa blur dan tanpa glow.
+- Radius: kontrol 6px, kartu 10px, panel unduh 14px. Tidak ada bentuk pill.
+- Variasi seksi: hero band, grid kartu `Latest updates`, dan daftar direktori kategori. Span dua kolom pada kartu pertama dihapus; katalog dan kategori tetap grid seragam.
+- Kategori diurutkan jumlah game menurun lalu nama. Tanggal lewat filter `formatDate` (contoh `11 Dec 2026`); angka lewat `formatNumber` (contoh `3,059`). Nilai tidak valid menghasilkan string kosong, bukan `NaN` atau `Invalid Date`.
+- Search: tidak merender 3.059 hasil saat query kosong. Query kosong menampilkan jumlah katalog; hasil dibatasi 100 dengan catatan refine. Blok `noscript` menawarkan jalur ke katalog.
+- Halaman detail: panel unduh dipindah di atas screenshot, fakta di akhir, atribusi rating di kepala halaman, dan alt ikon dekoratif dikosongkan. Atribut tautan APK tetap `download-btn--primary`, `referrerpolicy="no-referrer"`, dan `rel="noopener noreferrer"`.
+- Target sentuh 44px pada tombol, link navigasi, judul kartu, dan baris daftar. Fokus 3px `#bff747` dengan offset 2px. `prefers-reduced-motion` mematikan transisi dan smooth scroll.
+- Verifikasi pass: 68 test lulus, 3.081 halaman dirender, 0 link internal rusak, semua halaman bertitel dan ber-`noindex`, teks AN1 hanya tersisa di halaman DMCA dan baris rating detail. Ukur layout iframe headless pada 375px (beranda, detail, search) dan 768px (beranda): tidak ada overflow horizontal; potongan tepi pada screenshot 375px adalah artefak crop headless Chrome.

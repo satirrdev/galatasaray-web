@@ -1,9 +1,9 @@
 <section class="download-panel" aria-labelledby="download-heading">
   <h2 id="download-heading">Download links</h2>
-  <p class="download-panel__note">GALATASA does not host APK files. Downloads go to the file host.</p>
+  <p class="download-panel__note">GALATASA does not host APK files. The download opens on the file host.</p>
   <div class="download-panel__actions">
     <a class="download-btn download-btn--primary" webc:if="mod.apkUrl" :href="mod.apkUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" @text="'Download APK, version ' + mod.version + (mod.size ? ', ' + mod.size : '')"></a>
     <a class="download-btn" webc:if="mod.filePageUrl" :href="mod.filePageUrl" target="_blank" rel="noopener">File page</a>
-    <a class="download-btn" webc:if="mod.detailUrl" :href="mod.detailUrl" target="_blank" rel="noopener">Game page</a>
+    <a class="download-btn" webc:if="mod.detailUrl" :href="mod.detailUrl" target="_blank" rel="noopener">Listing page</a>
   </div>
 </section>

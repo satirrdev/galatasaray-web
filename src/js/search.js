@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  var MAX_RESULTS = 100;
   var form = document.getElementById("search-form");
   var input = document.getElementById("search-input");
   var resultsEl = document.getElementById("search-results");
@@ -28,8 +29,7 @@
       meta.className = "search-result__meta";
       meta.textContent = [mod.developer, mod.category, mod.version ? "Version " + mod.version : ""]
         .filter(Boolean)
-        .join(" | ");
-      li.appendChild(document.createTextNode(" "));
+        .join(" · ");
       li.appendChild(meta);
       resultsEl.appendChild(li);
     });
@@ -41,18 +41,30 @@
       setStatus("Search is unavailable because the search script did not load.");
       return;
     }
-    var hits = window.GALATASA_SEARCH.filterMods(index, query);
-    if (!hits.length) {
+    if (!index.length) {
       clearResults();
-      setStatus('No games match "' + query + '". Try a title, developer, category, or version.');
+      setStatus("The catalog is empty in this snapshot.");
       return;
     }
-    renderList(hits);
-    if (String(query || "").trim()) {
-      setStatus(hits.length + (hits.length === 1 ? " game found." : " games found."));
-    } else {
-      setStatus(hits.length + (hits.length === 1 ? " game in the catalog." : " games in the catalog."));
+    var q = String(query || "").trim();
+    if (!q) {
+      clearResults();
+      setStatus(index.length + (index.length === 1 ? " game in the catalog. " : " games in the catalog. ") + "Type a title, developer, category, or version.");
+      return;
     }
+    var hits = window.GALATASA_SEARCH.filterMods(index, q);
+    if (!hits.length) {
+      clearResults();
+      setStatus('No games match "' + q + '". Try a title, developer, category, or version.');
+      return;
+    }
+    var shown = hits.slice(0, MAX_RESULTS);
+    renderList(shown);
+    var status = hits.length + (hits.length === 1 ? " game found." : " games found.");
+    if (hits.length > shown.length) {
+      status += " Showing the first " + MAX_RESULTS + ". Refine the query to narrow it.";
+    }
+    setStatus(status);
   }
 
   var index = null;

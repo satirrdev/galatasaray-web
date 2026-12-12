@@ -2,11 +2,9 @@
 layout: layout.webc
 ---
 <h1><span @text="category.category"></span> games</h1>
-<p class="lead"><span @text="category.count"></span> <span @text="category.count === 1 ? 'game' : 'games'"></span> in this category. Latest update <span @text="category.latestUpdatedAt"></span>.</p>
-<section aria-labelledby="category-games-heading">
-  <h2 id="category-games-heading">Games in <span @text="category.category"></span></h2>
-  <div class="card-grid">
-    <game-card webc:for="mod of $data.modList.filter((m) => m.categorySlug === category.categorySlug)" :@mod="mod"></game-card>
-  </div>
-</section>
-<p><a href="/games/">Back to all games</a></p>
+<p class="lead"><span @text="formatNumber(category.count)"></span> <span @text="category.count === 1 ? 'game' : 'games'"></span> in this category, sorted by latest update.</p>
+<p class="back-link"><a href="/games/">Back to all games</a></p>
+<h2>Newest first</h2>
+<div class="card-grid">
+  <game-card webc:for="mod of $data.modList.filter((m) => m.categorySlug === category.categorySlug)" :@mod="mod"></game-card>
+</div>

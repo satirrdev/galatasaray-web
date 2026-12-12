@@ -37,7 +37,31 @@ function computeCategories(mods) {
     }
     map.set(slug, entry);
   }
-  return [...map.values()].sort((a, b) => a.category.localeCompare(b.category));
+  return [...map.values()].sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+}
+
+function latestValue(mods, key) {
+  let latest = "";
+  for (const mod of mods) {
+    const value = String(mod[key] || "");
+    if (value > latest) latest = value;
+  }
+  return latest;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ""));
+  if (!match) return "";
+  const month = MONTHS[Number(match[2]) - 1];
+  if (!month) return "";
+  return `${Number(match[3])} ${month} ${match[1]}`;
+}
+
+function formatNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString("en-US") : "";
 }
 
 module.exports = function (eleventyConfig) {
@@ -48,13 +72,15 @@ module.exports = function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy("src/css");
   eleventyConfig.addPassthroughCopy("src/js");
   eleventyConfig.addPassthroughCopy("src/robots.txt");
-  eleventyConfig.addPassthroughCopy({
-    "node_modules/@frutiger.js/core/dist/styles.css": "vendor/frutiger.css",
-    "node_modules/@frutiger.js/core/dist/themes/vista.css": "vendor/frutiger-theme.css",
-  });
 
   const mods = readSnapshotMods().slice().sort(compareMods);
   const categories = computeCategories(mods);
+  const catalogStats = {
+    count: mods.length,
+    categoryCount: categories.length,
+    latestUpdatedAt: latestValue(mods, "updatedAt"),
+    latestCapturedAt: latestValue(mods, "capturedAt"),
+  };
   const searchIndex = mods.map((m) => ({
     id: m.id,
     slug: m.slug,
@@ -70,6 +96,7 @@ module.exports = function (eleventyConfig) {
   eleventyConfig.addGlobalData("modList", mods);
   eleventyConfig.addGlobalData("latestMods", mods.slice(0, 8));
   eleventyConfig.addGlobalData("categoryList", categories);
+  eleventyConfig.addGlobalData("catalogStats", catalogStats);
   eleventyConfig.addGlobalData("searchIndex", searchIndex);
 
   eleventyConfig.addCollection("categories", () => categories);
@@ -80,6 +107,8 @@ module.exports = function (eleventyConfig) {
       .replace(/>/g, "\\u003e")
       .replace(/&/g, "\\u0026")
   );
+  eleventyConfig.addFilter("formatDate", formatDate);
+  eleventyConfig.addFilter("formatNumber", formatNumber);
 
   return {
     dir: {
