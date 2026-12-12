@@ -11,6 +11,7 @@ Konteks operasi proyek. Design doc yang disetujui ada di `DESIGN.md`. Implementa
 - Ikon dan screenshot dihotlink dari AN1 tanpa disimpan ke repo. Tombol unduh menunjuk langsung ke URL APK di host AN1. Scrape tidak pernah mengunduh atau menyimpan file APK.
 - Nama dan teks AN1 dihapus dari seluruh tampilan situs kecuali dua pengecualian pemilik: halaman DMCA dan baris `Rating from AN1` di halaman detail. Ikon, deskripsi, dan screenshot tetap ditampilkan.
 - Situs publik tapi tenang: repo publik tanpa tautan dari situs, tanpa promosi, tanpa search indexing. Target pemakaian hanya beberapa ratus pengguna.
+- Repo GitHub: `satirrdev/galatasaray-web` (publik, branch default `master`). Repo dibuat dan semua commit lokal dipush pada 2026-12-12; remote `origin` menunjuk ke repo itu. URL repo tidak pernah tampil di situs.
 
 ## Katalog dan Seleksi
 
@@ -42,7 +43,7 @@ Konteks operasi proyek. Design doc yang disetujui ada di `DESIGN.md`. Implementa
 - Repo publik tapi tidak ditautkan dari situs. `src/_data/site.json` tidak lagi punya slot `githubUrl`.
 - Mode tenang dipasang di tiga lapis: `src/robots.txt` berisi `Disallow: /`, setiap halaman membawa `<meta name="robots" content="noindex, nofollow">`, dan `vercel.json` mengirim `X-Robots-Tag: noindex, nofollow`.
 - Kontak DMCA memakai slot `dmcaEmail` di `src/_data/site.json`. Selama slot kosong, halaman DMCA menyatakan alamat kontak belum dikonfigurasi dan tidak menautkan repo.
-- Langkah pemilik yang belum selesai: buat repo GitHub dan push, buat proyek Vercel, isi tiga secrets, isi `dmcaEmail`, isi `siteUrl` setelah domain produksi diketahui, lalu picu workflow manual sekali.
+- Langkah pemilik yang belum selesai: buat proyek Vercel, isi tiga secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`), isi `dmcaEmail`, isi `siteUrl` setelah domain produksi diketahui, lalu picu workflow manual sekali. Pembuatan repo GitHub dan push awal sudah selesai.
 
 ## Panel Admin dan VPS
 

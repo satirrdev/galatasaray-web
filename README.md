@@ -4,7 +4,7 @@ Static catalog of Android MOD games, in English, built with Eleventy and WebC. G
 
 ## Commands
 
-- `npm run scrape` refreshes `src/_data/mods.json` from AN1 for the titles in `config/whitelist.json`.
+- `npm run scrape` refreshes `src/_data/mods.json` from AN1 in rotation batches of the oldest titles, with discovery and validation before anything is written.
 - `npm run scrape -- --check` validates the existing snapshot without network access.
 - `npm test` runs the parser, scrape, search, and render tests with the built-in Node test runner.
 - `npm run build` writes the static site to `_site/`.
@@ -12,7 +12,7 @@ Static catalog of Android MOD games, in English, built with Eleventy and WebC. G
 
 ## How updates reach production
 
-A GitHub Actions workflow runs the scrape every 6 hours, validates the snapshot, runs tests and a build, and commits only when the snapshot changed. That push triggers the production deploy on Vercel. Details for the owner, including the one-time manual GitHub and Vercel setup, are in `CONTEXT.md`.
+A GitHub Actions workflow runs the scrape every 6 hours, validates the snapshot, runs tests and a build, deploys to Vercel with the Vercel CLI, and then commits the snapshot only when it changed. Deploy happens before the snapshot commit; the push is the result of a run, not a deploy trigger, because the repo is not connected to Vercel Git integration. Details for the owner, including the one-time manual Vercel setup, are in `CONTEXT.md`.
 
 ## Notes
 
